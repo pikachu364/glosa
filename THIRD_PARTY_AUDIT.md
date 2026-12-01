@@ -236,3 +236,20 @@ CI #80 の workflow run には Actions artifact が存在しなかった。現�
 - Avalonia 12.2.0 への更新は CI #80 で Windows / macOS / Ubuntu のビルド・テストを通過。
 - Inter の同梱フォントファイルは Avalonia 12.1.3 と 12.2.0 で同一。今回の更新に伴う NOTICE の変更は不要。
 - 公開成果物が CI #80 から得られないため、RID ごとの最終依存関係とライセンスファイルの実物照合は未完了。
+
+
+### 8.5 監査用公開ワークフローの追加
+
+CI から RID 別の公開成果物を取得できるように、手動実行専用の `.github/workflows/audit-publish.yml` を追加した。
+
+- Windows: `win-x64`、`win-arm64`
+- macOS: `osx-arm64`、`osx-x64`
+- Linux: `linux-x64`、`linux-arm64`
+- 各 OS の既存パッケージスクリプトを利用し、Release と同じ形式の ZIP / tar.gz を生成する。
+- GitHub Actions artifact として OS ごとに保存し、7日後に自動削除する。
+- アプリのリリース公開や GitHub Release へのアップロードは行わない。
+- 手動実行時に選択したブランチのコミットをチェックアウトしてビルドする。
+
+ワークフローは [Audit Publish](https://github.com/pikachu364/glosa/actions/workflows/audit-publish.yml) から、対象ブランチ `chore/update-third-party-notices` を選択して Run workflow を実行する。完了後、run の Artifacts に Windows / macOS / Linux の3つの ZIP artifact が表示される。
+
+今回の変更はワークフロー定義の追加までであり、まだ実行していない。したがって、6 RID の公開ビルド成功や artifact の生成は未確認である。
