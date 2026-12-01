@@ -1,39 +1,103 @@
-﻿using Avalonia;
+using Avalonia;
 using System;
+using System.Runtime.InteropServices;
 using Glosa.App.Services;
 
 namespace Glosa.App;
 
 sealed class Program
 {
-    // Initialization code. Don't use any Avalonia, third-party APIs or any
-    // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
-    // yet and stuff might break.
+    private static readonly object DiagnosticLogLock = new();
+    private static string? DiagnosticLogPath;
+
     [STAThread]
     public static void Main(string[] args)
     {
-        // Before anything reads the settings, and before the claim: the folder names the player.
-        // One that is no path at all is said so once there is somewhere to say it.
-        if (App.ConfigArgument(args) is { } folder)
+        InitializeDiagnosticLog();
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            WriteDiagnosticLog($"AppDomain unhandled exception (terminating={e.IsTerminating})", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+            WriteDiagnosticLog("Unobserved task exception", e.Exception);
+
+        WriteDiagnosticLog("Main entered");
+        try
         {
-            try
+            WriteDiagnosticLog($"Environment: OS={RuntimeInformation.OSDescription}; OSArch={RuntimeInformation.OSArchitecture}; ProcessArch={RuntimeInformation.ProcessArchitecture}; Framework={RuntimeInformation.FrameworkDescription}");
+            WriteDiagnosticLog($"Paths: BaseDirectory={AppContext.BaseDirectory}; WorkingDirectory={Environment.CurrentDirectory}");
+
+            // Before anything reads the settings, and before the claim: the folder names the player.
+            if (App.ConfigArgument(args) is { } folder)
             {
-                AppSettings.ConfigDirectory = Path.GetFullPath(folder);
+                try
+                {
+                    AppSettings.ConfigDirectory = Path.GetFullPath(folder);
+                    WriteDiagnosticLog("Custom config directory resolved");
+                }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException
+                                              or System.Security.SecurityException)
+                {
+                    App.ConfigProblem = string.Format(Strings.NoteBadConfig, folder, ex.Message);
+                    WriteDiagnosticLog("Custom config directory could not be resolved", ex);
+                }
             }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException
-                                          or System.Security.SecurityException)
+
+            WriteDiagnosticLog("Before SingleInstance.Claim");
+            using SingleInstance? claim = SingleInstance.Claim(AppSettings.ConfigDirectory, args, out bool handedOver);
+            WriteDiagnosticLog($"After SingleInstance.Claim; handedOver={handedOver}");
+            if (handedOver) return;
+
+            App.Claim = claim;
+            WriteDiagnosticLog("Before AppSettings.Load");
+            bool hardwareRendering = AppSettings.Load(out _).HardwareRendering;
+            WriteDiagnosticLog($"After AppSettings.Load; hardwareRendering={hardwareRendering}");
+            WriteDiagnosticLog("Before BuildAvaloniaApp");
+            AppBuilder builder = BuildAvaloniaApp(hardwareRendering);
+            WriteDiagnosticLog("Before StartWithClassicDesktopLifetime");
+            builder.StartWithClassicDesktopLifetime(args);
+            WriteDiagnosticLog("StartWithClassicDesktopLifetime returned");
+        }
+        catch (Exception ex)
+        {
+            WriteDiagnosticLog("Exception escaped Program.Main", ex);
+            throw;
+        }
+    }
+
+    private static void InitializeDiagnosticLog()
+    {
+        try
+        {
+            string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(root)) root = Path.GetTempPath();
+            string directory = Path.Combine(root, "Glosa", "diagnostics");
+            Directory.CreateDirectory(directory);
+            DiagnosticLogPath = Path.Combine(directory, "startup.log");
+            WriteDiagnosticLog("===== Glosa startup =====");
+            WriteDiagnosticLog($"Log file: {DiagnosticLogPath}");
+        }
+        catch
+        {
+            // Diagnostics must never prevent the application from starting.
+            DiagnosticLogPath = null;
+        }
+    }
+
+    internal static void WriteDiagnosticLog(string message, Exception? exception = null)
+    {
+        try
+        {
+            lock (DiagnosticLogLock)
             {
-                App.ConfigProblem = string.Format(Strings.NoteBadConfig, folder, ex.Message);
+                if (DiagnosticLogPath is null) return;
+                string entry = $"[{DateTimeOffset.Now:O}] {message}{Environment.NewLine}";
+                if (exception is not null) entry += exception + Environment.NewLine;
+                File.AppendAllText(DiagnosticLogPath, entry);
             }
         }
-
-        // A player already running on these settings takes the arguments, and this run ends.
-        using SingleInstance? claim = SingleInstance.Claim(AppSettings.ConfigDirectory, args, out bool handedOver);
-        if (handedOver) return;
-
-        App.Claim = claim;
-        BuildAvaloniaApp(AppSettings.Load(out _).HardwareRendering)
-            .StartWithClassicDesktopLifetime(args);
+        catch
+        {
+            // Diagnostics must never prevent the application from starting.
+        }
     }
 
     // Avalonia configuration, don't remove; also used by visual designer.
