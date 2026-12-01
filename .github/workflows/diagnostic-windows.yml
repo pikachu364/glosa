@@ -1,4 +1,4 @@
-name: Diagnostic Windows package (Avalonia 12.1.3)
+name: Diagnostic Windows package (Avalonia 12.1.3 + host trace)
 
 on:
   push:
@@ -26,10 +26,42 @@ jobs:
         run: |
           tools/windows/package.ps1 -Rid win-x64 -Version 0.0.3-diagnostic.avalonia-12.1.3 -Out out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $zip = (Get-ChildItem out/*.zip | Select-Object -First 1).FullName
+          $stage = Join-Path $env:RUNNER_TEMP 'glosa-host-trace-package'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Expand-Archive -LiteralPath $zip -DestinationPath $stage
+          $app = Get-ChildItem $stage -Directory | Select-Object -First 1
+          if (-not $app) { throw 'Package root directory was not found.' }
+
+          @'
+          @echo off
+          setlocal
+          set "TRACE_DIR=%TEMP%\\Glosa"
+          if not exist "%TRACE_DIR%" mkdir "%TRACE_DIR%"
+          > "%TRACE_DIR%\\launcher-started.txt" echo Launcher started: %DATE% %TIME%
+          set "DOTNET_HOST_TRACE=1"
+          set "DOTNET_HOST_TRACEFILE=%TRACE_DIR%\\glosa-host-trace.txt"
+          set "DOTNET_HOST_TRACE_VERBOSITY=4"
+          echo Starting Glosa with .NET host tracing.
+          echo Trace file: "%DOTNET_HOST_TRACEFILE%"
+          "%~dp0glosa.exe" %*
+          set "APP_EXIT=%ERRORLEVEL%"
+          echo.
+          echo Glosa exit code: %APP_EXIT%
+          echo Launcher marker: "%TRACE_DIR%\\launcher-started.txt"
+          echo Host trace: "%DOTNET_HOST_TRACEFILE%"
+          pause
+          exit /b %APP_EXIT%
+          '@ | Set-Content -LiteralPath (Join-Path $app.FullName 'diagnose-startup.cmd') -Encoding Ascii
+
+          Remove-Item -LiteralPath $zip -Force
+          Compress-Archive -Path $app.FullName -DestinationPath $zip
+
       - name: Upload diagnostic package
         uses: actions/upload-artifact@v6
         with:
-          name: glosa-win-x64-avalonia-12.1.3
+          name: glosa-win-x64-avalonia-12.1.3-host-trace
           path: out/*.zip
           if-no-files-found: error
           retention-days: 14
