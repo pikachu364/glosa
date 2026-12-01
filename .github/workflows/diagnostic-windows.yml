@@ -57,7 +57,7 @@ jobs:
           if exist "%TRACE_DIR%\managed-main-entered.txt" (type "%TRACE_DIR%\managed-main-entered.txt") else (echo NOT FOUND)
           echo.
           echo Startup diagnostic log:
-          if exist "%TRACE_DIR%\Glosa\diagnostics\startup.log" (type "%TRACE_DIR%\Glosa\diagnostics\startup.log") else if exist "%LOCALAPPDATA%\Glosa\diagnostics\startup.log" (type "%LOCALAPPDATA%\Glosa\diagnostics\startup.log") else (echo NOT FOUND)
+          if exist "%TRACE_DIR%\diagnostics\startup.log" (type "%TRACE_DIR%\diagnostics\startup.log") else if exist "%LOCALAPPDATA%\Glosa\diagnostics\startup.log" (type "%LOCALAPPDATA%\Glosa\diagnostics\startup.log") else (echo NOT FOUND)
           echo.
           echo Host trace: "%DOTNET_HOST_TRACEFILE%"
           pause
