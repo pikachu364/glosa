@@ -1,0 +1,35 @@
+name: Diagnostic Windows package (Avalonia 12.1.6)
+
+on:
+  push:
+    branches:
+      - diagnostic/avalonia-12.1.6
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  AVALONIA_TELEMETRY_OPTOUT: 1
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build win-x64 diagnostic package
+        shell: pwsh
+        run: |
+          tools/windows/package.ps1 -Rid win-x64 -Version 0.0.3-diagnostic.avalonia.12.1.6 -Out out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload diagnostic package
+        uses: actions/upload-artifact@v6
+        with:
+          name: glosa-win-x64-avalonia-12.1.6
+          path: out/*.zip
+          if-no-files-found: error
+          retention-days: 14
