@@ -37,11 +37,11 @@ jobs:
           @'
           @echo off
           setlocal
-          set "TRACE_DIR=%TEMP%\\Glosa"
+          set "TRACE_DIR=%TEMP%\Glosa"
           if not exist "%TRACE_DIR%" mkdir "%TRACE_DIR%"
-          > "%TRACE_DIR%\\launcher-started.txt" echo Launcher started: %DATE% %TIME%
+          > "%TRACE_DIR%\launcher-started.txt" echo Launcher started: %DATE% %TIME%
           set "DOTNET_HOST_TRACE=1"
-          set "DOTNET_HOST_TRACEFILE=%TRACE_DIR%\\glosa-host-trace.txt"
+          set "DOTNET_HOST_TRACEFILE=%TRACE_DIR%\glosa-host-trace.txt"
           set "DOTNET_HOST_TRACE_VERBOSITY=4"
           echo Starting Glosa with .NET host tracing.
           echo Trace file: "%DOTNET_HOST_TRACEFILE%"
@@ -49,14 +49,15 @@ jobs:
           set "APP_EXIT=%ERRORLEVEL%"
           echo.
           echo Glosa exit code: %APP_EXIT%
-          echo Launcher marker: "%TRACE_DIR%\\launcher-started.txt"
+          echo Launcher marker: "%TRACE_DIR%\launcher-started.txt"
           echo Host trace: "%DOTNET_HOST_TRACEFILE%"
           pause
           exit /b %APP_EXIT%
           '@ | Set-Content -LiteralPath (Join-Path $app.FullName 'diagnose-startup.cmd') -Encoding Ascii
 
           Remove-Item -LiteralPath $zip -Force
-          Compress-Archive -Path $app.FullName -DestinationPath $zip
+          tar -a -c -f $zip -C $stage $app.Name
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload diagnostic package
         uses: actions/upload-artifact@v6
