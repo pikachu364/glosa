@@ -65,21 +65,32 @@ sealed class Program
 
     private static void InitializeDiagnosticLog()
     {
-        try
+        string[] roots =
+        [
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Path.GetTempPath()
+        ];
+
+        foreach (string root in roots.Where(static value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrWhiteSpace(root)) root = Path.GetTempPath();
-            string directory = Path.Combine(root, "Glosa", "diagnostics");
-            Directory.CreateDirectory(directory);
-            DiagnosticLogPath = Path.Combine(directory, "startup.log");
-            WriteDiagnosticLog("===== Glosa startup =====");
-            WriteDiagnosticLog($"Log file: {DiagnosticLogPath}");
+            try
+            {
+                string directory = Path.Combine(root, "Glosa", "diagnostics");
+                Directory.CreateDirectory(directory);
+                DiagnosticLogPath = Path.Combine(directory, "startup.log");
+                WriteDiagnosticLog("===== Glosa startup =====");
+                WriteDiagnosticLog($"Log file: {DiagnosticLogPath}");
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                          or ArgumentException or NotSupportedException
+                                          or System.Security.SecurityException)
+            {
+                // Try the next writable root; diagnostics must never prevent startup.
+            }
         }
-        catch
-        {
-            // Diagnostics must never prevent the application from starting.
-            DiagnosticLogPath = null;
-        }
+
+        DiagnosticLogPath = null;
     }
 
     internal static void WriteDiagnosticLog(string message, Exception? exception = null)
