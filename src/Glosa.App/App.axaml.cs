@@ -24,23 +24,33 @@ public partial class App : Application
 
     public override void Initialize()
     {
+        Program.WriteDiagnosticLog("App.Initialize entered");
         AvaloniaXamlLoader.Load(this);
+        Program.WriteDiagnosticLog("AvaloniaXamlLoader.Load completed");
         MenuFit.Install();
+        Program.WriteDiagnosticLog("MenuFit.Install completed");
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Program.WriteDiagnosticLog("OnFrameworkInitializationCompleted entered");
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             string[] args = desktop.Args ?? [];
 
             // Before anything is worded, and the settings are where the language is kept.
+            Program.WriteDiagnosticLog("Before Languages.Apply and settings load");
             Languages.Apply(AppSettings.Load(out _).Language);
+            Program.WriteDiagnosticLog("Languages.Apply completed");
 #if BRACK
+            Program.WriteDiagnosticLog("Before Backends.StartAudioPlugins");
             Backends.StartAudioPlugins();
+            Program.WriteDiagnosticLog("Backends.StartAudioPlugins completed");
 #endif
 
+            Program.WriteDiagnosticLog("Before MainViewModel construction");
             var model = new MainViewModel();
+            Program.WriteDiagnosticLog("MainViewModel construction completed");
 
             // The last resort: what nothing else caught is reported, and the player carries on
             // rather than taking the settings and the lists down with it.
@@ -57,8 +67,11 @@ public partial class App : Application
 
             if (ConfigProblem is { } problem) model.Complain(problem);
             ApplyArguments(model, args, Environment.CurrentDirectory);
+            Program.WriteDiagnosticLog("Before MainWindow construction");
             var window = new MainWindow { DataContext = model };
+            Program.WriteDiagnosticLog("MainWindow construction completed");
             desktop.MainWindow = window;
+            Program.WriteDiagnosticLog("MainWindow assigned");
 
             // A later start's command line, taken as if it had been this run's own.
             Claim?.OnRequest(request => Dispatcher.UIThread.Post(() =>
@@ -81,6 +94,7 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+        Program.WriteDiagnosticLog("OnFrameworkInitializationCompleted returned");
     }
 
     /// <summary>The folder <c>--config</c> names, or null. The last one wins, as elsewhere.</summary>
