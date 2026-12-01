@@ -49,7 +49,16 @@ jobs:
           set "APP_EXIT=%ERRORLEVEL%"
           echo.
           echo Glosa exit code: %APP_EXIT%
-          echo Launcher marker: "%TRACE_DIR%\launcher-started.txt"
+          echo.
+          echo Launcher marker:
+          if exist "%TRACE_DIR%\launcher-started.txt" (type "%TRACE_DIR%\launcher-started.txt") else (echo NOT FOUND)
+          echo.
+          echo Managed Main marker:
+          if exist "%TRACE_DIR%\managed-main-entered.txt" (type "%TRACE_DIR%\managed-main-entered.txt") else (echo NOT FOUND)
+          echo.
+          echo Startup diagnostic log:
+          if exist "%TRACE_DIR%\Glosa\diagnostics\startup.log" (type "%TRACE_DIR%\Glosa\diagnostics\startup.log") else if exist "%LOCALAPPDATA%\Glosa\diagnostics\startup.log" (type "%LOCALAPPDATA%\Glosa\diagnostics\startup.log") else (echo NOT FOUND)
+          echo.
           echo Host trace: "%DOTNET_HOST_TRACEFILE%"
           pause
           exit /b %APP_EXIT%
