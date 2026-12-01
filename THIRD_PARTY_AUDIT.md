@@ -1,7 +1,7 @@
 # THIRD-PARTY 利用状況の追加調査
 
 - 調査対象ブランチ: `chore/update-third-party-notices`
-- 調査時点のコミット: `8ed7c1e4dafb2e1ddd22105b853d8ea991057038`
+- 調査対象コードの基準コミット: `8ed7c1e4dafb2e1ddd22105b853d8ea991057038`
 - 調査範囲: リポジトリ内の追跡対象ファイル、全 `.csproj`、`Directory.Build.props`、公開用ビルド設定、既存の `THIRD_PARTY_NOTICES.md` と `licenses/` 内の通知ファイル
 - 調査方法: プロジェクト参照・NuGet 参照・同梱ファイル・外部由来と明記されたコード／データ・公開時のコピー処理を静的に確認
 
@@ -28,6 +28,8 @@
 | Brack.NET | 2.0.0 | オーディオプラグインホスト | 記載あり。Brack の通知を公開時にコピー |
 | AvaloniaUI.DiagnosticsSupport | 2.2.3 | Avalonia の診断支援（Release では実行時アセットを除外） | Debug 以外は `IncludeAssets=None`、`PrivateAssets=All` |
 
+この表はアプリケーションを構成する各プロジェクトの直接参照をまとめたものです。Avalonia の推移的依存関係など、`.csproj` から直接参照されていないパッケージは含めていません。
+
 Brack は常に NuGet パッケージとして使われるとは限りません。`Directory.Build.props` の設定により、隣接する Brack のソースチェックアウトを参照する構成と、Brack.NET パッケージを参照する構成があります。どちらの場合も、Glosa 側の公開処理は Brack の `THIRD_PARTY_NOTICES.md` を `licenses/Brack-THIRD_PARTY_NOTICES.md` として公開先へコピーするようになっています。
 
 ## 2. 公開アプリに同梱される依存関係・内包物
@@ -40,9 +42,7 @@ Brack は常に NuGet パッケージとして使われるとは限りません�
 - **SkiaSharp / HarfBuzzSharp**: 描画・文字整形に関係する依存関係です。ネイティブ側の第三者通知ファイルが `licenses/SkiaSharp-HarfBuzzSharp-native-notices.txt` にあります。
 - **ANGLE / abseil-cpp**: 既存の通知ファイルで、ANGLE とその一部に含まれる abseil-cpp が説明されています。abseil-cpp のライセンスファイルも `licenses/` にあります。
 - **CommunityToolkit.Mvvm**: パッケージに付属する `CommunityToolkit-ThirdPartyNotices.txt` がリポジトリに存在し、公開対象の `licenses/*.txt` としてコピーされます。
-- **Brack**: プラグインホストとネイティブライブラリ等を含みます。Brack 自身の通知ファイルを公開時に別途コピーする設定があります。
-
-この表はアプリケーションを構成する各プロジェクトの直接参照をまとめたものです。Avalonia の推移的依存関係など、`.csproj` から直接参照されていないパッケージは含めていません。
+- **Brack**: Brack は Glosa のソースに取り込まれたコードではなく、別プロジェクト／パッケージとしてビルド・参照される依存コンポーネントです。`Brack.Net.dll`、プラットフォーム別ネイティブライブラリ、ホスト実行ファイル等が公開アプリに含まれる構成があります。Brack 内部に含まれる CLAP、VST 3 pluginterfaces、vst2sdk、r8brain-free-src、miniaudio、nlohmann/json、Windows MIDI Services などの由来は Brack 側の通知に記載されており、その通知ファイルを公開時に別途コピーする設定があります。
 
 ## 3. ソースに取り込まれた第三者由来のコード・データ
 
@@ -51,7 +51,6 @@ Brack は常に NuGet パッケージとして使われるとは限りません�
 - **rcm2smf**: `src/Glosa.Core/Rcp/RcpConverter.cs` が Recomposer 形式の実装を参照し、テンポ変換テーブルを取り込んでいる旨が記載されています。
 - **tone-browser**: `src/Glosa.Core/Emulation/SoundCanvasTones.txt` が tone-browser のモデル別 JSON から生成されたデータである旨が記載されています。
 - **Fluent UI System Icons**: `src/Glosa.App/Themes/Icons.axaml` のメニューアイコンのパスデータの由来が、ファイル内コメントにも明記されています。
-- **Brack**: Brack は Glosa のソースに取り込まれたコードではなく、別プロジェクト／パッケージとしてビルド・参照される依存コンポーネントです。`Brack.Net.dll`、プラットフォーム別ネイティブライブラリ、ホスト実行ファイル等が公開アプリに含まれる構成があるため、ソース内取り込み素材とは区別して「公開アプリに同梱される依存関係」として扱います。Brack 内部に含まれる CLAP、VST 3 pluginterfaces、vst2sdk、r8brain-free-src、miniaudio、nlohmann/json、Windows MIDI Services などの由来は、Brack 側の通知に記載されています。
 
 リポジトリ内のアイコン SVG は Glosa 独自の図形で構成されていることを確認しました。今回のファイル一覧調査では、別の外部画像・フォント・音声ファイルが追加で同梱されている形跡は見つかりませんでした。
 
