@@ -48,8 +48,8 @@ Brack は常に NuGet パッケージとして使われるとは限りません�
 
 既存の `THIRD_PARTY_NOTICES.md` にある以下の記載について、参照先ファイルとの対応を確認しました。
 
-- **rcm2smf**: `src/Glosa.Core/Rcp/RcpConverter.cs` が Recomposer 形式の実装を参照し、テンポ変換テーブルを取り込んでいる旨が記載されています。
-- **tone-browser**: `src/Glosa.Core/Emulation/SoundCanvasTones.txt` が tone-browser のモデル別 JSON から生成されたデータである旨が記載されています。
+- **rcm2smf**: `src/Glosa.Core/Rcp/RcpConverter.cs` が Recomposer 形式の変換処理を実装しています。上流との差分は「9.1」に整理しています。
+- **tone-browser**: `src/Glosa.Core/Emulation/SoundCanvasTones.txt` は tone-browser のモデル別 JSON を元にしたデータです。Glosa が利用するモデルの音色・ドラムマップを上流の取り込み基準コミットと比較した結果、再生成が必要なマップ差分は確認されませんでした。
 - **Fluent UI System Icons**: `src/Glosa.App/Themes/Icons.axaml` のメニューアイコンのパスデータの由来が、ファイル内コメントにも明記されています。
 
 リポジトリ内のアイコン SVG は Glosa 独自の図形で構成されていることを確認しました。今回のファイル一覧調査では、別の外部画像・フォント・音声ファイルが追加で同梱されている形跡は見つかりませんでした。
@@ -144,8 +144,8 @@ Glosa の各プロジェクトは net10.0 を対象とし、CI / Release workflo
 |---|---|---|---|
 | Inter font | NOTICE に Inter 3.19 と記載。Avalonia.Fonts.Inter 12.1.3 経由 | Inter 4.1（upstream release） | Avalonia.Fonts.Inter 12.2.0 が実際にどのフォント版を含むかを確認してから NOTICE を更新 |
 | Fluent UI System Icons | Icons.axaml にパスデータを取り込み。取り込み元の版は記録されていない | upstream の公開履歴に 1.1.347（2026-11-18）。main の最新コミットは 2026-11-22 | 必要なアイコンの差分がある場合のみ取り込み。現行データの版を推定で付けない |
-| rcm2smf | RcpConverter.cs の形式処理・テンポテーブルに由来 | リリースタグなし。最新コミット e797097（2026-10-31） | SemVer の更新ではなく、Glosa が利用する部分の差分を確認して個別に反映 |
-| tone-browser | SoundCanvasTones.txt がモデル別 JSON から生成されたデータ | リリースタグなし。最新コミット 164fa0c（2026-10-04） | モデルデータの差分を比較し、必要なデータを再生成・反映 |
+| rcm2smf | RcpConverter.cs の形式処理・テンポテーブルに由来 | リリースタグなし。確認した upstream HEAD は e797097（2026-10-31） | 変換処理に複数の差分あり。修正候補とGlosa固有仕様を「9.1」に整理 |
+| tone-browser | SoundCanvasTones.txt がモデル別 JSON から生成されたデータ | 確認した upstream HEAD は 164fa0c（2026-10-04） | Glosa が利用するモデルの toneMaps / drumMaps に差分なし。現時点で再生成不要（「9.2」参照） |
 
 Fluent UI System Icons、rcm2smf、tone-browser は、Glosa が NuGet パッケージとして参照しているわけではありません。従って upstream の版が進んでも Glosa 側へ自動反映されるものではなく、取り込み済みファイルとの比較が必要です。
 
@@ -160,7 +160,7 @@ SkiaSharp / HarfBuzzSharp とそのネイティブライブラリ、ANGLE / abse
 1. **Avalonia 系を 12.2.0 に揃える** — 現在の直接依存で明確な更新差分があり、UI とプラットフォーム依存に影響するため最初に行う。Avalonia.Headless も同じ変更単位で揃え、Windows / macOS / Linux のビルドとテストを行う。
 2. **テストツール群を別変更で更新する** — Microsoft.NET.Test.Sdk、xUnit、runner を更新し、coverlet は互換性とカバレッジ収集を確認してから決める。アプリ本体の更新と混ぜない。
 3. **各 RID の公開成果物を採取して依存バージョンを確定する** — .deps.json、DLL / SO / dylib、runtimes 以下のファイル、licenses 以下の通知を照合する。SkiaSharp / HarfBuzzSharp / Brack 内部ライブラリはこの段階で判断する。
-4. **Inter・Fluent UI・rcm2smf・tone-browser の取り込み差分を確認する** — これらはパッケージ更新ではないため、必要なデータ・コードだけを個別に反映する。
+4. **Inter・Fluent UI・rcm2smf・tone-browser の取り込み差分を確認する** — これらはパッケージ更新ではないため、必要なデータ・コードだけを個別に反映する。rcm2smf は「9.1」の優先順位で修正を検討し、tone-browser は現時点でデータ再生成を行わない。
 5. **CommunityToolkit.Mvvm、YamlDotNet、Brack.NET、DiagnosticsSupport は保留** — 調査時点で固定バージョンが最新安定版と一致している。
 
 ### 参照した upstream / package 情報
@@ -251,3 +251,79 @@ CI から RID 別の公開成果物を取得できるように、手動実行専
 ワークフローは [Audit Publish](https://github.com/pikachu364/glosa/actions/workflows/audit-publish.yml) から、対象ブランチ `chore/update-third-party-notices` を選択して Run workflow を実行する。完了後、run の Artifacts に Windows / macOS / Linux の3つの ZIP artifact が表示される。
 
 今回の変更はワークフロー定義の追加までであり、まだ実行していない。したがって、6 RID の公開ビルド成功や artifact の生成は未確認である。
+
+## 9. rcm2smf / tone-browser の upstream 差分調査（2026-12-02）
+
+この節は、Glosa の chore/update-third-party-notices ブランチにある取り込み済みコード・データと、各 upstream の確認したコミットを比較した結果です。NuGet のようなパッケージ更新ではなく、Glosa に取り込まれた実装・生成データの同期要否を評価しています。
+
+### 9.1 rcm2smf
+
+- Glosa 側: src/Glosa.Core/Rcp/RcpConverter.cs、tests/Glosa.Tests/RcpConverterTests.cs、tests/Glosa.Tests/RcpBuilder.cs
+- upstream: https://github.com/shingo45endo/rcm2smf
+- 比較した upstream HEAD: e7970973908ae2e49a64754a61fb1c395279f586（2026-10-31）
+
+#### 修正優先度が高い差分
+
+| 項目 | Glosa の現状 | upstream の実装・修正 | 評価 |
+|---|---|---|---|
+| Yamaha イベント 0xD1 / 0xD2 | D1=Yamaha Device、D2=Yamaha Parameter | D1=Yamaha Parameter、D2=Yamaha Device | イベントの解釈が逆。Yamaha SysEx の生成結果に影響するため修正候補。Glosa の既存テストも旧割り当てを期待しているため更新が必要。[upstream commit 6053785](https://github.com/shingo45endo/rcm2smf/commit/6053785946) |
+| 未知イベントのステップ時間 | switch の既定処理で st=0 とする | 0xF0 未満の未知イベントではステップ時間を維持 | 後続イベントのタイミングが前に詰まる可能性がある。既存テストは未知イベントが時間を消費しない前提なので、仕様とテストの見直しが必要。[upstream commit c845e96](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0) |
+| BankPrg / BankPrgL | BankPrg は CC#0 のみ、BankPrgL は CC#32 のみを送信 | MSB / LSB の両方を送信し、未指定側を 0 にする | Bank Select の出力が不完全。既存の MIDI 出力テストも期待値を更新する必要がある。[upstream commit 6c48eab](https://github.com/shingo45endo/rcm2smf/commit/6c48eab557) |
+| Key Pressure と移調 | Key Pressure のノート番号にトラックの keyShift を適用しない | 通常ノートと同様に移調し、範囲外を処理 | 移調された曲で Key Pressure の対象ノートがずれる可能性がある。移調を含むテストを追加する候補。[upstream commit 9b4dab3](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd) |
+| 明示的な TrackEnd がない場合のノート終了 | TrackEnd イベントがなければ、残存ノートの終了処理を行わない | トラック終端で残存ノートを閉じる | ノートがSMF上で終了しない可能性がある。RCP2 のトラック境界・終端探索にも別の懸念があるため、パーサーと変換処理を合わせて検証する。[upstream commit 02bfe42](https://github.com/shingo45endo/rcm2smf/commit/02bfe424c7) |
+
+上記は upstream の変更をそのまま機械的に移植するという意味ではありません。特に Yamaha イベントID、未知イベントのステップ時間、Bank Select は、Glosa 側の既存テストが現行動作を固定しているため、RCP仕様と期待される SMF 出力を確認したうえで修正する必要があります。
+
+#### 仕様判断が必要な差分
+
+| 項目 | Glosa の現状 | upstream との差 | 判断 |
+|---|---|---|---|
+| SysEx の [ch] 置換 | 複数ポート使用時はグローバルチャンネル番号（0～31）を使用 | upstream はポート内チャンネル番号（0～15）を使用 | Glosa の既存テストはグローバル番号を期待している。MIDIポートをまたぐ場合の Glosa の仕様を決めてから変更する。[upstream commit 3b54c73](https://github.com/shingo45endo/rcm2smf/commit/3b54c73ed8) |
+| ポート使用状況の判定 | トラックヘッダーの MIDI チャンネルを基準に _spread を判定 | upstream はトラック内の MIDI_CH イベントによる変更も考慮 | Glosa はポート情報を別途保持しているため、upstream の判定方法をそのまま移植せず、SysEx 置換との関係を確認する |
+| チャンネルOFFのトラックからの SysEx | [ch] を含まないユーザー定義 SysEx は送信するテストがある | upstream ではチャンネルOFFの場合の SysEx 送信を抑制する修正がある | 既存テストが明示する Glosa の挙動を維持するか、上流仕様に合わせるか決定が必要。[upstream commit 0a72f0e](https://github.com/shingo45endo/rcm2smf/commit/0a72f0e55731) |
+| 7bit 範囲外のデータ | 範囲外の値を持つイベントを出力しない | upstream は設定により値を7bitにマスクする処理を持つ | 不正値を破棄する Glosa の方針を維持するか、互換性のためマスクするか決定が必要。[upstream commit 3b31ccb](https://github.com/shingo45endo/rcm2smf/commit/3b31ccbb4236) |
+
+#### その他の機能差
+
+- **拍子情報**: upstream は RCP ヘッダーの拍子情報を読み取り、SMF の Time Signature に反映する。Glosa 側の Song / RcpBuilder は現状この情報を十分に保持・検証していない。初期拍子の対応を追加する場合は、パーサー、内部モデル、SMF出力、テストをまとめて変更する必要がある。[upstream commit bffe394](https://github.com/shingo45endo/rcm2smf/commit/bffe39441584)
+- **MusicKey**: Glosa は MusicKey イベントをメタイベントにせず、ステップ時間をリセットする処理にとどまる。upstream は Key Signature メタイベントを出力する。曲中の調号情報を保持する機能差である。
+- **ExternalCommand / KeyScan**: upstream は Cue Point 等のメタイベントとして情報を残すが、Glosa は現在これらを変換結果に保持しない。通常のノート再生への影響は限定的だが、元データの情報保持には差がある。
+- **UserPrg（0xE0）**: upstream にイベント定義がある一方、Glosa は対応していない。単純な Program Change と同一視できるかは、ユーザープログラムの意味を確認してから判断する。
+- **追加ヘッダー情報**: upstream はバスモード、リズム割当、SMPTE offset、locate位置、トラック種別・生のブロック情報等も読み取る。現状これらが Glosa の MIDI 変換に必要とは確認できず、直ちに取り込む優先度は低い。
+
+#### Glosa 側ですでに同等の処理がある項目
+
+- **テンポ変換テーブル**: Glosa の GlideSteps は upstream の gradSteps と一致している。テーブルの再取り込みは不要。
+- **負の時刻の補正**: Glosa の SmfTrack.Added は負の tick を 0 に補正する。負の ST+ による時刻補正は、現行コードで一定の対応があるため、未対応項目として扱わない。
+- **ノート開始後のチャンネル変更**: Glosa はノート開始時のチャンネル・ポート情報を保持して Note Off を出す仕組みがあり、既存テストでも検証されている。
+
+#### rcm2smf の対応方針
+
+1. Yamaha D1/D2、未知イベントの時間、Bank Select、Key Pressure の差を優先して、RCP仕様と出力期待値を確認する。
+2. TrackEnd のないトラックのノート終了処理を検討する。同時に RCP2 のトラックサイズと終端探索を見直し、後続トラックを誤って読み込まないことを確認する。
+3. 初期拍子と MusicKey の SMF メタイベント対応を、内部モデルの変更を含めて検討する。
+4. [ch]、ポート判定、チャンネルOFF時の SysEx、範囲外データは Glosa の既存仕様を明文化してから判断する。
+5. UserPrg、Cue Point、追加ヘッダー情報は、必要な機能要件が明確になった段階で検討する。
+
+この調査はソースコード・テスト・upstream のコミット差分に基づく静的比較です。実際の RCP / G36 ファイルを用いた変換結果の比較や、修正後のテスト実行はまだ行っていません。
+
+### 9.2 tone-browser
+
+- Glosa 側: src/Glosa.Core/Emulation/SoundCanvasTones.txt
+- upstream: https://github.com/shingo45endo/tone-browser
+- Glosa のデータが参照する upstream コミット: f424a483b3eb6cb746087a6e575cc75b57d2c6b3
+- 比較した upstream HEAD: 164fa0c15bbc2f6e04c88e2a881bcb4987dfeafc
+
+Glosa の SoundCanvasTones.txt に含まれるモデルに対応する JSON のうち、SC-33、SC-55mkII、SC-88、SC-88Pro、SC-8850 を比較した。Glosa が使用する音色・ドラムマップに関係する toneMaps と drumMaps は、比較した対象モデルで差分がなかった。
+
+SC-33 と SC-55mkII の JSON ファイル自体には変更があるが、確認した変更はマップ以外のデータであり、Glosa が生成済みテーブルとして取り込んでいる音色・ドラムマップには影響しない。SC-88、SC-88Pro、SC-8850 についても、今回比較したマップに差分は確認されなかった。
+
+upstream には Glosa が現在使用していない新しいモデルデータも追加されているが、現行 SoundCanvasTones.txt の生成対象ではない。
+
+**判断：今回確認した upstream の差分を理由とする SoundCanvasTones.txt の再生成は不要。** 参照コミットのコメントを最新確認値に更新することは可能だが、実データを変更する必要は確認されなかった。
+
+比較範囲は Glosa が使用するモデルの音色・ドラムマップであり、tone-browser 全モデルの全フィールドや、将来追加されるモデルまで網羅した監査ではない。
+
+参照:
+- [tone-browser の比較](https://github.com/shingo45endo/tone-browser/compare/f424a483b3eb6cb746087a6e575cc75b57d2c6b3...164fa0c15bbc2f6e04c88e2a881bcb4987dfeafc)
+- [Glosa の SoundCanvasTones.txt](https://github.com/pikachu364/glosa/blob/chore/update-third-party-notices/src/Glosa.Core/Emulation/SoundCanvasTones.txt)
