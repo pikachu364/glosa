@@ -13,6 +13,7 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        WriteEarlyManagedEntryMarker();
         InitializeDiagnosticLog();
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             WriteDiagnosticLog($"AppDomain unhandled exception (terminating={e.IsTerminating})", e.ExceptionObject as Exception);
@@ -60,6 +61,24 @@ sealed class Program
         {
             WriteDiagnosticLog("Exception escaped Program.Main", ex);
             throw;
+        }
+    }
+
+    // This marker runs before diagnostic path discovery, so it distinguishes a managed
+    // Main() entry from a failure in InitializeDiagnosticLog or earlier host startup.
+    private static void WriteEarlyManagedEntryMarker()
+    {
+        try
+        {
+            string temp = Environment.GetEnvironmentVariable("TEMP") ?? Path.GetTempPath();
+            string directory = Path.Combine(temp, "Glosa");
+            Directory.CreateDirectory(directory);
+            File.AppendAllText(Path.Combine(directory, "managed-main-entered.txt"),
+                $"Managed Main entered: {DateTimeOffset.Now:O}{Environment.NewLine}");
+        }
+        catch
+        {
+            // A diagnostic marker must never prevent startup.
         }
     }
 
