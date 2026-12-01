@@ -24,12 +24,12 @@ jobs:
       - name: Build win-x64 diagnostic package
         shell: pwsh
         run: |
-          tools/windows/package.ps1 -Rid win-x64 -Version 0.0.3-diagnostic.avalonia.12.1.6 -Out out
+          tools/windows/package.ps1 -Rid win-x64 -Version 0.0.3-diagnostic.startup-log -Out out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload diagnostic package
         uses: actions/upload-artifact@v6
         with:
-          name: glosa-win-x64-avalonia-12.1.6
+          name: glosa-win-x64-startup-log
           path: out/*.zip
           if-no-files-found: error
           retention-days: 14
