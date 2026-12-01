@@ -1,4 +1,4 @@
-name: Diagnostic Windows package (Avalonia 12.1.3 + host trace)
+name: Diagnostic Windows package (Avalonia 12.1.3 + crash dump)
 
 on:
   push:
@@ -24,11 +24,11 @@ jobs:
       - name: Build win-x64 diagnostic package
         shell: pwsh
         run: |
-          tools/windows/package.ps1 -Rid win-x64 -Version 0.0.3-diagnostic.avalonia-12.1.3 -Out out
+          tools/windows/package.ps1 -Rid win-x64 -Version 0.0.3-diagnostic.crashdump -Out out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $zip = (Get-ChildItem out/*.zip | Select-Object -First 1).FullName
-          $stage = Join-Path $env:RUNNER_TEMP 'glosa-host-trace-package'
+          $stage = Join-Path $env:RUNNER_TEMP 'glosa-crash-dump-package'
           New-Item -ItemType Directory -Force $stage | Out-Null
           Expand-Archive -LiteralPath $zip -DestinationPath $stage
           $app = Get-ChildItem $stage -Directory | Select-Object -First 1
@@ -43,8 +43,14 @@ jobs:
           set "DOTNET_HOST_TRACE=1"
           set "DOTNET_HOST_TRACEFILE=%TRACE_DIR%\glosa-host-trace.txt"
           set "DOTNET_HOST_TRACE_VERBOSITY=4"
-          echo Starting Glosa with .NET host tracing.
-          echo Trace file: "%DOTNET_HOST_TRACEFILE%"
+          set "DOTNET_DbgEnableMiniDump=1"
+          set "DOTNET_DbgMiniDumpType=3"
+          set "DOTNET_DbgMiniDumpName=%TRACE_DIR%\glosa-crash.dmp"
+          set "DOTNET_CreateDumpDiagnostics=1"
+          set "DOTNET_CreateDumpVerboseDiagnostics=1"
+          set "DOTNET_CreateDumpLogToFile=%TRACE_DIR%\dump-diagnostics.log"
+          echo Starting Glosa with .NET host tracing and triage crash-dump capture.
+          echo Diagnostic directory: "%TRACE_DIR%"
           "%~dp0glosa.exe" %*
           set "APP_EXIT=%ERRORLEVEL%"
           echo.
@@ -59,6 +65,12 @@ jobs:
           echo Startup diagnostic log:
           if exist "%TRACE_DIR%\diagnostics\startup.log" (type "%TRACE_DIR%\diagnostics\startup.log") else if exist "%LOCALAPPDATA%\Glosa\diagnostics\startup.log" (type "%LOCALAPPDATA%\Glosa\diagnostics\startup.log") else (echo NOT FOUND)
           echo.
+          echo Crash dump:
+          if exist "%TRACE_DIR%\glosa-crash.dmp" (dir "%TRACE_DIR%\glosa-crash.dmp") else (echo NOT FOUND)
+          echo.
+          echo Dump diagnostics:
+          if exist "%TRACE_DIR%\dump-diagnostics.log" (type "%TRACE_DIR%\dump-diagnostics.log") else (echo NOT FOUND)
+          echo.
           echo Host trace: "%DOTNET_HOST_TRACEFILE%"
           pause
           exit /b %APP_EXIT%
@@ -71,7 +83,7 @@ jobs:
       - name: Upload diagnostic package
         uses: actions/upload-artifact@v6
         with:
-          name: glosa-win-x64-avalonia-12.1.3-host-trace
+          name: glosa-win-x64-avalonia-12.1.3-crash-dump
           path: out/*.zip
           if-no-files-found: error
           retention-days: 14
