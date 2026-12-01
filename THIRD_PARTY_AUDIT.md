@@ -187,3 +187,52 @@ SkiaSharp / HarfBuzzSharp とそのネイティブライブラリ、ANGLE / abse
 - rcm2smf: https://github.com/shingo45endo/rcm2smf
 - tone-browser: https://github.com/shingo45endo/tone-browser
 
+
+
+## 8. Avalonia 12.2.0 更新後の GitHub 上での確認（2026-12-01）
+
+### 8.1 更新と CI
+
+Avalonia 関連パッケージを次のように更新した。
+
+- アプリ: `Avalonia`、`Avalonia.Desktop`、`Avalonia.Themes.Fluent`、`Avalonia.Fonts.Inter` を 12.1.3 から 12.2.0 へ更新。
+- テスト: `Avalonia.Headless` を 12.1.3 から 12.2.0 へ更新。
+- `AvaloniaUI.DiagnosticsSupport` は別バージョン系列のため 2.2.3 のまま。
+
+更新コミット: [df4295297218dbe7343541a37ba31dcc35f0c81b](https://github.com/pikachu364/glosa/commit/df4295297218dbe7343541a37ba31dcc35f0c81b)
+
+GitHub Actions の CI #80 は Windows / macOS / Ubuntu の各 build job を含めて成功した。
+
+[CI #80](https://github.com/pikachu364/glosa/actions/runs/46567308709)
+
+### 8.2 Inter フォントの差分
+
+Avalonia upstream のタグ `12.1.3` と `12.2.0` の Git tree を比較した。両タグの `src/Avalonia.Fonts.Inter/Assets/` にある次の6ファイルは、すべて Git blob SHA とファイルサイズが一致していた。
+
+- Inter-Bold.ttf
+- Inter-Light.ttf
+- Inter-Medium.ttf
+- Inter-Regular.ttf
+- Inter-SemiBold.ttf
+- Inter-Thin.ttf
+
+したがって、Avalonia 12.2.0 への更新によって、このパッケージに含まれる Inter フォントファイル自体は変わっていない。今回の Avalonia 更新に伴って `THIRD_PARTY_NOTICES.md` の Inter バージョン表記を変更する根拠はなく、既存の「Inter 3.19」表記を維持する。
+
+ただし、今回の GitHub 上の確認は upstream タグ間のファイル同一性確認であり、TTF 内部の name table 等を解析してフォントの版番号そのものを独立検証したものではない。
+
+[Avalonia 12.1.3 の Inter assets](https://github.com/AvaloniaUI/Avalonia/tree/12.1.3/src/Avalonia.Fonts.Inter/Assets/)  
+[Avalonia 12.2.0 の Inter assets](https://github.com/AvaloniaUI/Avalonia/tree/12.2.0/src/Avalonia.Fonts.Inter/Assets/)
+
+### 8.3 GitHub Actions 成果物の制約
+
+CI #80 の workflow run には Actions artifact が存在しなかった。現在の `.github/workflows/ci.yml` は Release 構成での `dotnet build` とテストを実行するが、RID ごとの `dotnet publish` や成果物のアップロードは行わない。
+
+実際の配布物を作成する `.github/workflows/release.yml` は、GitHub Release の公開または手動実行時にタグを指定して起動し、生成した ZIP / tar.gz を GitHub Release にアップロードする構成である。
+
+このため、CI #80 の成功だけでは、各 RID の公開成果物に含まれる推移的 NuGet 依存関係、ネイティブ DLL / SO / dylib、Brack の実ファイル、通知ファイルの配置までは確認できない。これらは公開成果物を生成・取得して展開した段階で確認する。
+
+### 8.4 現時点の判定
+
+- Avalonia 12.2.0 への更新は CI #80 で Windows / macOS / Ubuntu のビルド・テストを通過。
+- Inter の同梱フォントファイルは Avalonia 12.1.3 と 12.2.0 で同一。今回の更新に伴う NOTICE の変更は不要。
+- 公開成果物が CI #80 から得られないため、RID ごとの最終依存関係とライセンスファイルの実物照合は未完了。
