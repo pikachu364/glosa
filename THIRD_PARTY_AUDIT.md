@@ -101,3 +101,89 @@ Brack は常に NuGet パッケージとして使われるとは限りません�
 今回の静的調査では、既存の `THIRD_PARTY_NOTICES.md` に未記載のアプリ同梱ライブラリは発見されませんでした。テスト専用パッケージや CI 用 Actions はアプリ配布物とは区別できるため、追加対象に含めていません。
 
 したがって、現時点では NOTICE の項目を推測で増やす必要はありません。最終的な網羅性の確認には、各 OS の実際の公開成果物を使った依存関係・ライセンスファイルの照合が必要です。
+## 7. バージョン比較（2026-12-01 時点）
+
+以下は、リポジトリに固定されているバージョンと、調査時点で upstream / NuGet に公開されている最新安定版の比較です。プレビュー版は原則として候補に含めていません。「最新」は更新推奨を意味せず、互換性・実際の同梱有無を別途確認する必要があります。
+
+### 7.1 アプリ本体の直接依存関係
+
+| パッケージ | Glosa の現状 | upstream の最新安定版 | 差分・扱い |
+|---|---:|---:|---|
+| Avalonia | 12.1.3 | 12.2.0 | 更新候補。Avalonia 系をまとめて更新する |
+| Avalonia.Desktop | 12.1.3 | 12.2.0 | 更新候補。Avalonia 本体と同じ版に揃える |
+| Avalonia.Themes.Fluent | 12.1.3 | 12.2.0 | 更新候補。Avalonia 本体と同じ版に揃える |
+| Avalonia.Fonts.Inter | 12.1.3 | 12.2.0 | 更新候補。ただし内包フォントの版も確認する |
+| CommunityToolkit.Mvvm | 8.4.2 | 8.4.2 | 最新と一致。更新不要 |
+| YamlDotNet | 18.1.0 | 18.1.0 | 最新と一致。更新不要 |
+| Brack.NET | 2.0.0 | 2.0.0 | 最新公開リリースと一致。更新不要 |
+| AvaloniaUI.DiagnosticsSupport | 2.2.3 | 2.2.3 | 最新と一致。Release では IncludeAssets=None の設定 |
+
+Avalonia 12.2.0 は 2026-11-23 公開。Glosa は現在 12.1.3 を参照しているため、4 パッケージを 12.2.0 に揃えるのが最も明確な更新候補です。DiagnosticsSupport は Avalonia 本体とは別のバージョン系列で、現行 2.2.3 が最新です。
+
+### 7.2 テスト専用依存関係
+
+これらは tests/Glosa.Tests の依存関係であり、通常の Glosa 配布物に同梱するアプリ実行時依存関係とは分けて扱います。
+
+| パッケージ | Glosa の現状 | NuGet の最新安定版 | 差分・扱い |
+|---|---:|---:|---|
+| coverlet.collector | 6.0.4 | 10.1.0 | 更新候補。テスト実行方式との互換性確認が必要 |
+| Microsoft.NET.Test.Sdk | 17.14.1 | 18.10.0 | 更新候補 |
+| xunit.v3.mtp-off | 4.0.1 | 4.0.2 | 更新候補 |
+| xunit.runner.visualstudio | 3.1.4 | 4.0.1 | 更新候補 |
+| Avalonia.Headless | 12.1.3 | 12.2.0 | Avalonia 系更新時に同じ 12.2.0 へ揃える候補 |
+
+coverlet.collector は VSTest のデータコレクターとして動作するパッケージです。Microsoft Testing Platform v2 とは互換性がない旨が NuGet の説明にあるため、Glosa の xunit.v3.mtp-off 構成で実際にカバレッジ収集が機能することを確認してから更新します。バージョン番号だけを見て一括更新しないでください。
+
+### 7.3 .NET SDK / Runtime
+
+Glosa の各プロジェクトは net10.0 を対象とし、CI / Release workflow は actions/setup-dotnet に 10.0.x を指定しています。したがって、リポジトリには SDK / Runtime のパッチ番号を固定する設定がありません。
+
+調査時点の .NET 10 最新パッチは 10.0.15（2026-11-10）、SDK は 10.0.404 です。10.0.x 指定は 10.0 系の更新を追従する設定ですが、個々の既存配布物がどのパッチでビルドされたかは、各配布物・ビルドログで確認する必要があります。
+
+### 7.4 ソースに取り込まれたコード・データ・フォント
+
+| 対象 | Glosa 内の現状 | upstream の最新確認値 | 更新判断 |
+|---|---|---|---|
+| Inter font | NOTICE に Inter 3.19 と記載。Avalonia.Fonts.Inter 12.1.3 経由 | Inter 4.1（upstream release） | Avalonia.Fonts.Inter 12.2.0 が実際にどのフォント版を含むかを確認してから NOTICE を更新 |
+| Fluent UI System Icons | Icons.axaml にパスデータを取り込み。取り込み元の版は記録されていない | upstream の公開履歴に 1.1.347（2026-11-18）。main の最新コミットは 2026-11-22 | 必要なアイコンの差分がある場合のみ取り込み。現行データの版を推定で付けない |
+| rcm2smf | RcpConverter.cs の形式処理・テンポテーブルに由来 | リリースタグなし。最新コミット e797097（2026-10-31） | SemVer の更新ではなく、Glosa が利用する部分の差分を確認して個別に反映 |
+| tone-browser | SoundCanvasTones.txt がモデル別 JSON から生成されたデータ | リリースタグなし。最新コミット 164fa0c（2026-10-04） | モデルデータの差分を比較し、必要なデータを再生成・反映 |
+
+Fluent UI System Icons、rcm2smf、tone-browser は、Glosa が NuGet パッケージとして参照しているわけではありません。従って upstream の版が進んでも Glosa 側へ自動反映されるものではなく、取り込み済みファイルとの比較が必要です。
+
+### 7.5 推移的・ネイティブ依存関係で未確定のもの
+
+SkiaSharp / HarfBuzzSharp とそのネイティブライブラリ、ANGLE / abseil-cpp、Brack 内部の miniaudio 等は NOTICE に記載されていますが、リポジトリ内に解決済み依存バージョンを固定する lock file や公開成果物の .deps.json は確認できていません。
+
+このため、各 upstream の最新バージョンを Glosa の現行バージョンと直接比較するのはまだ不適切です。特に Avalonia の更新で推移的依存の組み合わせも変わる可能性があるため、先に各 RID の Release publish を行い、.deps.json と実ファイルから実際の解決バージョンを採取します。その後に個々のネイティブ依存の更新要否を判断します。
+
+### 7.6 着手順の提案
+
+1. **Avalonia 系を 12.2.0 に揃える** — 現在の直接依存で明確な更新差分があり、UI とプラットフォーム依存に影響するため最初に行う。Avalonia.Headless も同じ変更単位で揃え、Windows / macOS / Linux のビルドとテストを行う。
+2. **テストツール群を別変更で更新する** — Microsoft.NET.Test.Sdk、xUnit、runner を更新し、coverlet は互換性とカバレッジ収集を確認してから決める。アプリ本体の更新と混ぜない。
+3. **各 RID の公開成果物を採取して依存バージョンを確定する** — .deps.json、DLL / SO / dylib、runtimes 以下のファイル、licenses 以下の通知を照合する。SkiaSharp / HarfBuzzSharp / Brack 内部ライブラリはこの段階で判断する。
+4. **Inter・Fluent UI・rcm2smf・tone-browser の取り込み差分を確認する** — これらはパッケージ更新ではないため、必要なデータ・コードだけを個別に反映する。
+5. **CommunityToolkit.Mvvm、YamlDotNet、Brack.NET、DiagnosticsSupport は保留** — 調査時点で固定バージョンが最新安定版と一致している。
+
+### 参照した upstream / package 情報
+
+- Avalonia 12.2.0: https://www.nuget.org/packages/Avalonia/12.2.0
+- Avalonia.Desktop 12.2.0: https://www.nuget.org/packages/Avalonia.Desktop/12.2.0
+- Avalonia.Themes.Fluent 12.2.0: https://www.nuget.org/packages/Avalonia.Themes.Fluent/12.2.0
+- Avalonia.Fonts.Inter 12.2.0: https://www.nuget.org/packages/Avalonia.Fonts.Inter/12.2.0
+- Avalonia.Headless 12.2.0: https://www.nuget.org/packages/Avalonia.Headless/12.2.0
+- CommunityToolkit.Mvvm: https://www.nuget.org/packages/CommunityToolkit.Mvvm
+- YamlDotNet: https://www.nuget.org/packages/YamlDotNet
+- Brack releases: https://github.com/hsshss/brack/releases
+- .NET 10 downloads: https://dotnet.microsoft.com/en-us/download/dotnet/10.0
+- .NET support policy: https://dotnet.microsoft.com/en-us/platform/support/policy
+- Microsoft.NET.Test.Sdk: https://www.nuget.org/packages/Microsoft.NET.Test.Sdk
+- xunit.v3.mtp-off: https://www.nuget.org/packages/xunit.v3.mtp-off
+- xunit.runner.visualstudio: https://www.nuget.org/packages/xunit.runner.visualstudio
+- coverlet.collector: https://www.nuget.org/packages/coverlet.collector
+- AvaloniaUI.DiagnosticsSupport: https://www.nuget.org/packages/AvaloniaUI.DiagnosticsSupport
+- Inter: https://github.com/rsms/inter/releases
+- Fluent UI System Icons: https://github.com/microsoft/fluentui-system-icons
+- rcm2smf: https://github.com/shingo45endo/rcm2smf
+- tone-browser: https://github.com/shingo45endo/tone-browser
+
