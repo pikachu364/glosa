@@ -1,0 +1,82 @@
+# Builds all six RID packages for third-party dependency and license auditing.
+# Run manually from the branch to be audited; artifacts are retained for 7 days.
+name: Audit Publish
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  AVALONIA_TELEMETRY_OPTOUT: 1
+  VERSION: 0.0.0-audit.${{ github.run_number }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            tools/windows/package.ps1 -Rid $rid -Version $env:VERSION -Out out
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-publish-windows
+          path: out/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - shell: bash
+        run: |
+          set -eu
+          mkdir -p out
+          for rid in osx-arm64 osx-x64; do
+            tools/macos/build-app.sh -r "$rid" --version "$VERSION" -o "out/$rid"
+            ditto -c -k --keepParent "out/$rid/Glosa.app" "out/glosa-$VERSION-$rid.zip"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-publish-macos
+          path: out/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - shell: bash
+        run: |
+          set -eu
+          for rid in linux-x64 linux-arm64; do
+            tools/linux/package.sh -r "$rid" --version "$VERSION" -o out
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-publish-linux
+          path: out/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
