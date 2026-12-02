@@ -47,6 +47,7 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath $expanded
           $exe = Join-Path $expanded 'glosa-0.0.0-ci-win-x64/glosa.exe'
           if (-not (Test-Path $exe)) { throw "Published executable is missing: $exe" }
+          python tools/verify-package-deps.py $zip
 
       - name: Verify macOS release package
         if: runner.os == 'macOS'
@@ -55,6 +56,7 @@ jobs:
           out="$RUNNER_TEMP/glosa-ci"
           tools/macos/build-app.sh -o "$out" --version '0.0.0-ci'
           test -x "$out/Glosa.app/Contents/MacOS/glosa"
+          python3 tools/verify-package-deps.py "$out/Glosa.app/Contents/MacOS"
 
       - name: Verify Linux release package
         if: runner.os == 'Linux'
@@ -68,4 +70,6 @@ jobs:
           # when pipefail is enabled, even though the archive itself is valid.
           listing="$RUNNER_TEMP/glosa-archive-list.txt"
           tar -tzf "$archive" > "$listing"
-          grep -Eq '^glosa-0.0.0-ci-linux-x64/glosa$' "$listing"
+          grep -Eq '^glosa-0.0.0-ci-linux-x64/glosa
+ "$listing"
+          python3 tools/verify-package-deps.py "$archive"
