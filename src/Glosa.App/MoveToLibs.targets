@@ -76,7 +76,7 @@ public class MoveToLibs : Microsoft.Build.Utilities.Task
         string deps = File.ReadAllText(depsPath);
         int moved;
         File.WriteAllText(depsPath, AddLocalPaths(deps, libs, out moved), new UTF8Encoding(false));
-        Log.LogMessage(MessageImportance.High, "{0} assets moved to {1}", moved, libs);
+        Log.LogMessage(MessageImportance.High, "{0} dependency paths added or corrected for assets in {1}", moved, libs);
         return !Log.HasLoggedErrors;
     }
 
@@ -89,12 +89,13 @@ public class MoveToLibs : Microsoft.Build.Utilities.Task
 
     /// <summary>
     /// Gives each asset of targets/*/*/{runtime,native,resources,runtimeTargets} that is now in
-    /// libs a localPath, as its first property. The JSON is walked by hand, as MSBuild offers
-    /// no parser to an inline task; only the objects are followed, and nothing else changes.
+    /// libs a correct localPath, adding the property when absent and correcting stale values.
+    /// The JSON is walked by hand, as MSBuild offers no parser to an inline task.
     /// </summary>
     private static string AddLocalPaths(string json, string libs, out int moved)
     {
         var inserts = new List<KeyValuePair<int, string>>();
+        var replacements = new List<Tuple<int, int, string>>();
         // Per open object: its key path, the key last read in it, where a localPath would go.
         var paths = new Stack<List<string>>();
         var keys = new Stack<string>();
@@ -106,6 +107,7 @@ public class MoveToLibs : Microsoft.Build.Utilities.Task
             char c = json[i];
             if (c == '"')
             {
+                int tokenStart = i;
                 var text = new StringBuilder();
                 for (i++; json[i] != '"'; i++)
                 {
@@ -113,6 +115,25 @@ public class MoveToLibs : Microsoft.Build.Utilities.Task
                     text.Append(json[i]);
                 }
                 lastString = text.ToString();
+
+                // Existing localPath values can be stale after a repeated publish. If this
+                // asset is now under libs, make the recorded path match its actual location.
+                if (keys.Count > 0 && keys.Peek() == "localPath" && paths.Count > 0)
+                {
+                    string expected = ExpectedLocalPath(paths.Peek(), libs);
+                    if (expected != null)
+                    {
+                        string replacement = "\"" + expected + "\"";
+                        int tokenLength = i - tokenStart + 1;
+                        if (!string.Equals(json.Substring(tokenStart, tokenLength), replacement, StringComparison.Ordinal))
+                            replacements.Add(Tuple.Create(tokenStart, tokenLength, replacement));
+                        if (pending.Peek() != null)
+                        {
+                            pending.Pop();
+                            pending.Push(null);
+                        }
+                    }
+                }
             }
             else if (c == ':' && keys.Count > 0)
             {
@@ -150,13 +171,20 @@ public class MoveToLibs : Microsoft.Build.Utilities.Task
         }
 
         var result = new StringBuilder(json);
-        foreach (var insert in inserts.OrderByDescending(p => p.Key))
-            result.Insert(insert.Key, insert.Value);
-        moved = inserts.Count;
+        var edits = new List<Tuple<int, int, string>>();
+        foreach (var insert in inserts)
+            edits.Add(Tuple.Create(insert.Key, 0, insert.Value));
+        edits.AddRange(replacements);
+        foreach (var edit in edits.OrderByDescending(p => p.Item1))
+        {
+            result.Remove(edit.Item1, edit.Item2);
+            result.Insert(edit.Item1, edit.Item3);
+        }
+        moved = inserts.Count + replacements.Count;
         return result.ToString();
     }
 
-    private static KeyValuePair<int, string>? Insert(string json, int brace, List<string> path, string libs)
+    private static string ExpectedLocalPath(List<string> path, string libs)
     {
         string[] kinds = { "runtime", "native", "resources", "runtimeTargets" };
         if (path.Count != 5 || path[0] != "targets" || !kinds.Contains(path[3])) return null;
@@ -167,7 +195,14 @@ public class MoveToLibs : Microsoft.Build.Utilities.Task
         string published = path[3] == "resources" && parts.Length >= 2
             ? parts[parts.Length - 2] + "/" + parts[parts.Length - 1]
             : path[3] == "runtimeTargets" ? path[4] : parts[parts.Length - 1];
-        if (!File.Exists(Path.Combine(libs, published))) return null;
+        return File.Exists(Path.Combine(libs, published)) ? "libs/" + published : null;
+    }
+
+    private static KeyValuePair<int, string>? Insert(string json, int brace, List<string> path, string libs)
+    {
+        string publishedPath = ExpectedLocalPath(path, libs);
+        if (publishedPath == null) return null;
+        string published = publishedPath.Substring("libs/".Length);
 
         int lineStart = json.LastIndexOf('\n', brace) + 1;
         string indent = new string(json.Skip(lineStart).TakeWhile(char.IsWhiteSpace).ToArray());
