@@ -64,4 +64,8 @@ jobs:
           tools/linux/package.sh -o "$out" --version '0.0.0-ci'
           archive="$out/glosa-0.0.0-ci-linux-x64.tar.gz"
           test -f "$archive"
-          tar -tzf "$archive" | grep -Eq '^glosa-0.0.0-ci-linux-x64/glosa$'
+          # Avoid a pipe to grep -q: grep may exit early and make tar fail with SIGPIPE
+          # when pipefail is enabled, even though the archive itself is valid.
+          listing="$RUNNER_TEMP/glosa-archive-list.txt"
+          tar -tzf "$archive" > "$listing"
+          grep -Eq '^glosa-0.0.0-ci-linux-x64/glosa$' "$listing"
