@@ -70,7 +70,5 @@ jobs:
           # when pipefail is enabled, even though the archive itself is valid.
           listing="$RUNNER_TEMP/glosa-archive-list.txt"
           tar -tzf "$archive" > "$listing"
-          grep -Eq '^glosa-0.0.0-ci-linux-x64/glosa
-          python3 tools/verify-package-deps.py "$archive"
- "$listing"
+          grep -Eq '^glosa-0.0.0-ci-linux-x64/glosa$' "$listing"
           python3 tools/verify-package-deps.py "$archive"
