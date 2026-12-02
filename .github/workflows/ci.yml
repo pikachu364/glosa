@@ -71,5 +71,6 @@ jobs:
           listing="$RUNNER_TEMP/glosa-archive-list.txt"
           tar -tzf "$archive" > "$listing"
           grep -Eq '^glosa-0.0.0-ci-linux-x64/glosa
+          python3 tools/verify-package-deps.py "$archive"
  "$listing"
           python3 tools/verify-package-deps.py "$archive"
