@@ -51,17 +51,25 @@ bundle_version=${version%%-*}
 sed "s/@VERSION@/$bundle_version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 cp "$here/glosa.icns" "$app/Contents/Resources/"
 
-# Sign Mach-O files explicitly instead of asking --deep to infer bundle boundaries.
-# The runtime/net10.0 and runtime/net11.0 directories are ordinary publish folders,
-# not nested app bundles; --deep can misidentify them as bundle components.
+# Managed .NET assemblies are data files, not nested native code. Ensure they
+# are not marked executable, otherwise Apple's bundle verifier may classify them
+# as code and demand Mach-O signatures for ordinary managed DLLs.
+find "$app/Contents/MacOS" -type f -name '*.dll' -exec chmod a-x {} +
+
+# Sign embedded Mach-O libraries and runtime apphosts first. Leave the top-level
+# glosa executable to the outer app-bundle signature below; signing it separately
+# makes codesign treat its enclosing bundle's resources as part of the executable.
 find "$app/Contents/MacOS" -type f -exec sh -c '
+    main=$1
+    shift
     for binary do
+        [ "$binary" = "$main" ] && continue
         if file -b "$binary" | grep -q "Mach-O"; then
             codesign --force --sign - "$binary"
             codesign --verify --strict "$binary"
         fi
     done
-' sh {} +
+' sh "$app/Contents/MacOS/glosa" {} +
 
 # Seal the outer app bundle only after its embedded native code has been signed.
 codesign --force --sign - "$app"
