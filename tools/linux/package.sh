@@ -32,12 +32,16 @@ while [ $# -gt 0 ]; do
 done
 
 project=$root/src/Glosa.App/Glosa.App.csproj
+launcher=$root/src/Glosa.Launcher/Glosa.Launcher.csproj
 [ -n "$version" ] || version=$(dotnet msbuild "$project" -getProperty:Version)
 name=glosa-$version-$rid
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-dotnet publish "$project" -c Release -r "$rid" -p:Version="$version" -o "$work/$name"
+dotnet publish "$launcher" -c Release -r "$rid" --self-contained true -p:Version="$version" -o "$work/$name"
+for tfm in net10.0 net11.0; do
+    dotnet publish "$project" -f "$tfm" -c Release -r "$rid" -p:Version="$version" -o "$work/$name/runtime/$tfm"
+done
 
 cp "$here/dist/install.sh" "$here/dist/uninstall.sh" "$work/$name/"
 chmod +x "$work/$name/install.sh" "$work/$name/uninstall.sh"
