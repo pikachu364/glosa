@@ -21,14 +21,23 @@ if (-not $Rid) {
 }
 if (-not $Out) { $Out = Join-Path $root 'publish' }
 $project = Join-Path $root 'src\Glosa.App\Glosa.App.csproj'
+$launcher = Join-Path $root 'src\Glosa.Launcher\Glosa.Launcher.csproj'
 if (-not $Version) { $Version = (dotnet msbuild $project -getProperty:Version).Trim() }
 
 $name = "glosa-$Version-$Rid"
 $work = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 $app = Join-Path $work $name
 try {
-    dotnet publish $project -c Release -r $Rid "-p:Version=$Version" -o $app
+    New-Item -ItemType Directory -Force $app | Out-Null
+    dotnet publish $launcher -c Release -r $Rid --self-contained true "-p:Version=$Version" -o $app
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    foreach ($tfm in 'net10.0', 'net11.0') {
+        $runtime = Join-Path $app "runtime\$tfm"
+        New-Item -ItemType Directory -Force $runtime | Out-Null
+        dotnet publish $project -f $tfm -c Release -r $Rid "-p:Version=$Version" -o $runtime
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
 
     # Written out rather than copied, with CRLF whatever the checkout gave, and the
     # PowerShell scripts with a byte order mark.
