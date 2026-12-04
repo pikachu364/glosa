@@ -39,7 +39,10 @@ trap 'rm -rf "$work"' EXIT
 
 dotnet publish "$launcher" -c Release -r "$rid" --self-contained true -p:Version="$version" -o "$work/publish"
 for tfm in net10.0 net11.0; do
-    dotnet publish "$project" -f "$tfm" -c Release -r "$rid" -p:Version="$version" -o "$work/publish/runtime/$tfm"
+    # Apple code signing interprets dotted directory names under Contents/MacOS as bundles.
+    # Keep the actual framework moniker for publishing, but use dotless physical folder names.
+    runtime_folder=${tfm%.0}
+    dotnet publish "$project" -f "$tfm" -c Release -r "$rid" -p:Version="$version" -o "$work/publish/runtime/$runtime_folder"
 done
 
 rm -rf "$app"
