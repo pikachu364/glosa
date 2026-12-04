@@ -51,17 +51,20 @@ bundle_version=${version%%-*}
 sed "s/@VERSION@/$bundle_version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 cp "$here/glosa.icns" "$app/Contents/Resources/"
 
-# Contents/MacOS is a code location. macOS treats managed PE assemblies (.dll)
-# placed there as nested code and requires each one to have a native code signature.
-# They are data to macOS, so store the real files under Resources and leave relative
-# symlinks in place. .NET can still resolve its assemblies through those symlinks.
-find "$app/Contents/MacOS" -type f -name '*.dll' -print | while IFS= read -r dll; do
-    relative=${dll#"$app/Contents/MacOS/"}
+# Contents/MacOS is a code location. Keep native Mach-O executables and libraries there,
+# but move managed assemblies and all other non-Mach-O payload files (including .deps.json
+# and .runtimeconfig.json) under Resources. Relative symlinks preserve the paths expected
+# by the .NET host while preventing data files from being sealed as unsigned nested code.
+find "$app/Contents/MacOS" -type f -print | while IFS= read -r payload; do
+    if file -b "$payload" | grep -q "Mach-O"; then
+        continue
+    fi
+    relative=${payload#"$app/Contents/MacOS/"}
     resource="$app/Contents/Resources/Managed/$relative"
     mkdir -p "$(dirname "$resource")"
-    mv "$dll" "$resource"
-    link=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], os.path.dirname(sys.argv[2])))' "$resource" "$dll")
-    ln -s "$link" "$dll"
+    mv "$payload" "$resource"
+    link=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], os.path.dirname(sys.argv[2])))' "$resource" "$payload")
+    ln -s "$link" "$payload"
 done
 
 # Sign embedded Mach-O libraries and runtime apphosts first. Leave the top-level
