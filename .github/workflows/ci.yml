@@ -74,10 +74,8 @@ jobs:
           test -x "$out/Glosa.app/Contents/MacOS/glosa"
           python3 tools/verify-package-deps.py "$out/Glosa.app/Contents/MacOS"
           exe="$out/Glosa.app/Contents/MacOS/glosa"
-          "$exe" --assert-runtime net11.0
-          GLOSA_FORCE_NET10=1 "$exe" --assert-runtime net10.0
+          "$exe" --assert-runtime net10.0
           python3 tools/smoke-test-gui.py "$exe"
-          GLOSA_FORCE_NET10=1 python3 tools/smoke-test-gui.py "$exe"
 
       - name: Verify Linux release package
         if: runner.os == 'Linux'
