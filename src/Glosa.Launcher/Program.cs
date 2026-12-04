@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
@@ -37,6 +38,16 @@ internal static class Program
             return 1;
         }
 
+        // On Unix, replace this process rather than leaving a wrapper process alive. Besides
+        // avoiding an extra process, this keeps the macOS app-bundle launch identity and its
+        // file-open activation events attached to the actual Avalonia application.
+        return OperatingSystem.IsWindows()
+            ? LaunchWindows(executable, args)
+            : ReplaceUnixProcess(executable, args);
+    }
+
+    private static int LaunchWindows(string executable, string[] args)
+    {
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -57,13 +68,57 @@ internal static class Program
             child.WaitForExit();
             return child.ExitCode;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception
                                        or IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Glosa could not start its {framework} application: {ex.Message}");
+            Console.Error.WriteLine($"Glosa could not start its application: {ex.Message}");
             return 1;
         }
     }
+
+    private static int ReplaceUnixProcess(string executable, string[] args)
+    {
+        IntPtr path = Marshal.StringToCoTaskMemUTF8(executable);
+        IntPtr[] nativeArguments = new IntPtr[args.Length + 2];
+        nativeArguments[0] = path;
+        for (int i = 0; i < args.Length; i++)
+            nativeArguments[i + 1] = Marshal.StringToCoTaskMemUTF8(args[i]);
+
+        IntPtr argv = Marshal.AllocHGlobal(IntPtr.Size * nativeArguments.Length);
+        try
+        {
+            Marshal.Copy(nativeArguments, 0, argv, nativeArguments.Length);
+
+            // execv replaces this process on success and returns only when it fails.
+            if (OperatingSystem.IsMacOS())
+                _ = ExecvMac(path, argv);
+            else
+                _ = ExecvLinux(path, argv);
+
+            int error = Marshal.GetLastPInvokeError();
+            Console.Error.WriteLine($"Glosa could not start its application: {new Win32Exception(error).Message}");
+            return 1;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException
+                                       or MarshalDirectiveException)
+        {
+            Console.Error.WriteLine($"Glosa could not replace the launcher process: {ex.Message}");
+            return 1;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(argv);
+            foreach (IntPtr argument in nativeArguments)
+                if (argument != IntPtr.Zero)
+                    Marshal.FreeCoTaskMem(argument);
+        }
+    }
+
+    [DllImport("libSystem.B.dylib", EntryPoint = "execv", SetLastError = true)]
+    private static extern int ExecvMac(IntPtr path, IntPtr argv);
+
+    [DllImport("libc.so.6", EntryPoint = "execv", SetLastError = true)]
+    private static extern int ExecvLinux(IntPtr path, IntPtr argv);
 
     /// <summary>
     /// .NET 11's x64 JIT baseline is x86-64-v2. Check the feature bits visible to this
