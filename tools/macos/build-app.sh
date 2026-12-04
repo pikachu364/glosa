@@ -51,10 +51,18 @@ bundle_version=${version%%-*}
 sed "s/@VERSION@/$bundle_version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 cp "$here/glosa.icns" "$app/Contents/Resources/"
 
-# Managed .NET assemblies are data files, not nested native code. Ensure they
-# are not marked executable, otherwise Apple's bundle verifier may classify them
-# as code and demand Mach-O signatures for ordinary managed DLLs.
-find "$app/Contents/MacOS" -type f -name '*.dll' -exec chmod a-x {} +
+# Contents/MacOS is a code location. macOS treats managed PE assemblies (.dll)
+# placed there as nested code and requires each one to have a native code signature.
+# They are data to macOS, so store the real files under Resources and leave relative
+# symlinks in place. .NET can still resolve its assemblies through those symlinks.
+find "$app/Contents/MacOS" -type f -name '*.dll' -print | while IFS= read -r dll; do
+    relative=${dll#"$app/Contents/MacOS/"}
+    resource="$app/Contents/Resources/Managed/$relative"
+    mkdir -p "$(dirname "$resource")"
+    mv "$dll" "$resource"
+    link=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], os.path.dirname(sys.argv[2])))' "$resource" "$dll")
+    ln -s "$link" "$dll"
+done
 
 # Sign embedded Mach-O libraries and runtime apphosts first. Leave the top-level
 # glosa executable to the outer app-bundle signature below; signing it separately
