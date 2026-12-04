@@ -43,44 +43,36 @@ dotnet publish "$launcher" -c Release -r "$rid" --self-contained true -p:Version
 dotnet publish "$project" -f net10.0 -c Release -r "$rid" -p:Version="$version" -o "$work/publish/runtime/net10"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp -R "$work/publish/." "$app/Contents/MacOS/"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks/GlosaRuntime"
+# Keep the complete self-contained launcher and its runtime payload together in a
+# standard nested-code location. The .NET host resolves runtimeconfig, hostfxr and
+# hostpolicy relative to this apphost; splitting them across symlinks breaks probing.
+cp -R "$work/publish/." "$app/Contents/Frameworks/GlosaRuntime/"
+# LaunchServices starts this thin wrapper; exec transfers the process to the real
+# self-contained .NET apphost whose files all remain colocated in Frameworks.
+cat > "$app/Contents/MacOS/glosa" <<'EOF'
+#!/bin/sh
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec "$here/../Frameworks/GlosaRuntime/glosa" "$@"
+EOF
+chmod 755 "$app/Contents/MacOS/glosa"
 # Apple's bundle versions are numbers and dots only, so a prerelease (1.2.0-beta.1) goes in
 # as the release it leads to.
 bundle_version=${version%%-*}
 sed "s/@VERSION@/$bundle_version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 cp "$here/glosa.icns" "$app/Contents/Resources/"
 
-# Contents/MacOS is a code location. Keep native Mach-O executables and libraries there,
-# but move managed assemblies and all other non-Mach-O payload files (including .deps.json
-# and .runtimeconfig.json) under Resources. Relative symlinks preserve the paths expected
-# by the .NET host while preventing data files from being sealed as unsigned nested code.
-find "$app/Contents/MacOS" -type f -print | while IFS= read -r payload; do
-    if file -b "$payload" | grep -q "Mach-O"; then
-        continue
-    fi
-    relative=${payload#"$app/Contents/MacOS/"}
-    resource="$app/Contents/Resources/Managed/$relative"
-    mkdir -p "$(dirname "$resource")"
-    mv "$payload" "$resource"
-    link=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], os.path.dirname(sys.argv[2])))' "$resource" "$payload")
-    ln -s "$link" "$payload"
-done
-
-# Sign embedded Mach-O libraries and runtime apphosts first. Leave the top-level
-# glosa executable to the outer app-bundle signature below; signing it separately
-# makes codesign treat its enclosing bundle's resources as part of the executable.
-find "$app/Contents/MacOS" -type f -exec sh -c '
-    main=$1
-    shift
+# Sign every embedded Mach-O binary in the nested runtime directory. Managed files
+# stay beside the launcher apphost, while native code is individually signed before
+# the outer app-bundle signature seals the complete bundle.
+find "$app/Contents/Frameworks/GlosaRuntime" -type f -exec sh -c '
     for binary do
-        [ "$binary" = "$main" ] && continue
         if file -b "$binary" | grep -q "Mach-O"; then
             codesign --force --sign - "$binary"
             codesign --verify --strict "$binary"
         fi
     done
-' sh "$app/Contents/MacOS/glosa" {} +
+' sh {} +
 
 # Seal the outer app bundle only after its embedded native code has been signed.
 codesign --force --sign - "$app"
