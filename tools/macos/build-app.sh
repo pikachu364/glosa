@@ -51,5 +51,19 @@ bundle_version=${version%%-*}
 sed "s/@VERSION@/$bundle_version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 cp "$here/glosa.icns" "$app/Contents/Resources/"
 
-codesign --force --deep --sign - "$app"
+# Sign Mach-O files explicitly instead of asking --deep to infer bundle boundaries.
+# The runtime/net10.0 and runtime/net11.0 directories are ordinary publish folders,
+# not nested app bundles; --deep can misidentify them as bundle components.
+find "$app/Contents/MacOS" -type f -exec sh -c '
+    for binary do
+        if file -b "$binary" | grep -q "Mach-O"; then
+            codesign --force --sign - "$binary"
+            codesign --verify --strict "$binary"
+        fi
+    done
+' sh {} +
+
+# Seal the outer app bundle only after its embedded native code has been signed.
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
 echo "$app ($rid, version $version)"
