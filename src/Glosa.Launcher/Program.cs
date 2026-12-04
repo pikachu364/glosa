@@ -10,9 +10,12 @@ internal static class Program
 
     private static int Main(string[] args)
     {
-        string framework = Environment.GetEnvironmentVariable("GLOSA_FORCE_NET10") == "1"
-            ? Net10
-            : SupportsNet11() ? Net11 : Net10;
+        // macOS uses .NET 10 exclusively; .NET 11 runtime selection remains enabled
+        // on Windows and Linux where the package includes both runtimes.
+        string framework = OperatingSystem.IsMacOS()
+            || Environment.GetEnvironmentVariable("GLOSA_FORCE_NET10") == "1"
+                ? Net10
+                : SupportsNet11() ? Net11 : Net10;
 
         // A small diagnostic entry point lets CI and users check the selection without
         // starting the GUI. It is intentionally handled only by the launcher.
