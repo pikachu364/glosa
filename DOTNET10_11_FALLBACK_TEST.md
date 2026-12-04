@@ -30,7 +30,7 @@ runtime/
     ...
 ```
 
-The launcher forwards command-line arguments and the working directory to the selected application. `--print-runtime` prints the selected target without starting the GUI. Setting `GLOSA_FORCE_NET10=1` forces the fallback path for testing; it cannot force .NET 11 on an unsupported CPU.
+The launcher forwards command-line arguments and preserves the working directory. On macOS and Linux it replaces itself with the selected application using execv, keeping the bundle/process identity attached to the GUI app; on Windows it starts the selected application and waits for its exit. `--print-runtime` prints the selected target without starting the GUI. Setting `GLOSA_FORCE_NET10=1` forces the fallback path for testing; it cannot force .NET 11 on an unsupported CPU.
 
 ## Verification checklist
 
