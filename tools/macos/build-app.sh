@@ -38,12 +38,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 dotnet publish "$launcher" -c Release -r "$rid" --self-contained true -p:Version="$version" -o "$work/publish"
-for tfm in net10.0 net11.0; do
-    # Apple code signing interprets dotted directory names under Contents/MacOS as bundles.
-    # Keep the actual framework moniker for publishing, but use dotless physical folder names.
-    runtime_folder=${tfm%.0}
-    dotnet publish "$project" -f "$tfm" -c Release -r "$rid" -p:Version="$version" -o "$work/publish/runtime/$runtime_folder"
-done
+# macOS intentionally uses .NET 10 only. This avoids shipping and selecting the
+# .NET 11 runtime on this platform while Windows and Linux retain dual-runtime support.
+dotnet publish "$project" -f net10.0 -c Release -r "$rid" -p:Version="$version" -o "$work/publish/runtime/net10"
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
