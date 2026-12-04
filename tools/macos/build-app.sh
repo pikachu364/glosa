@@ -43,17 +43,18 @@ dotnet publish "$launcher" -c Release -r "$rid" --self-contained true -p:Version
 dotnet publish "$project" -f net10.0 -c Release -r "$rid" -p:Version="$version" -o "$work/publish/runtime/net10"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks/GlosaRuntime"
-# Keep the complete self-contained launcher and its runtime payload together in a
-# standard nested-code location. The .NET host resolves runtimeconfig, hostfxr and
-# hostpolicy relative to this apphost; splitting them across symlinks breaks probing.
-cp -R "$work/publish/." "$app/Contents/Frameworks/GlosaRuntime/"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Resources/GlosaRuntime"
+# Keep the complete self-contained launcher and its runtime payload together. Put the
+# managed assemblies in Resources rather than Frameworks: Apple's code-signing verifier
+# treats files in Frameworks as nested code, but .NET PE assemblies are not Mach-O code.
+# The .NET host resolves runtimeconfig, hostfxr and hostpolicy relative to the apphost.
+cp -R "$work/publish/." "$app/Contents/Resources/GlosaRuntime/"
 # LaunchServices starts this thin wrapper; exec transfers the process to the real
-# self-contained .NET apphost whose files all remain colocated in Frameworks.
+# self-contained .NET apphost, with its runtime payload colocated under Resources.
 cat > "$app/Contents/MacOS/glosa" <<'EOF'
 #!/bin/sh
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec "$here/../Frameworks/GlosaRuntime/glosa" "$@"
+exec "$here/../Resources/GlosaRuntime/glosa" "$@"
 EOF
 chmod 755 "$app/Contents/MacOS/glosa"
 # Apple's bundle versions are numbers and dots only, so a prerelease (1.2.0-beta.1) goes in
@@ -65,7 +66,7 @@ cp "$here/glosa.icns" "$app/Contents/Resources/"
 # Sign every embedded Mach-O binary in the nested runtime directory. Managed files
 # stay beside the launcher apphost, while native code is individually signed before
 # the outer app-bundle signature seals the complete bundle.
-find "$app/Contents/Frameworks/GlosaRuntime" -type f -exec sh -c '
+find "$app/Contents/Resources/GlosaRuntime" -type f -exec sh -c '
     for binary do
         if file -b "$binary" | grep -q "Mach-O"; then
             codesign --force --sign - "$binary"
