@@ -83,7 +83,7 @@ jobs:
           out="$RUNNER_TEMP/glosa-ci"
           tools/macos/build-app.sh -o "$out" --version '0.0.0-ci'
           test -x "$out/Glosa.app/Contents/MacOS/glosa"
-          python3 tools/verify-package-deps.py "$out/Glosa.app/Contents/MacOS"
+          python3 tools/verify-package-deps.py "$out/Glosa.app/Contents/Resources/GlosaRuntime"
           exe="$out/Glosa.app/Contents/MacOS/glosa"
           "$exe" --assert-runtime net10.0
           python3 tools/smoke-test-gui.py "$exe"
