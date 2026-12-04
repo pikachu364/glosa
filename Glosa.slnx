@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Glosa.App/Glosa.App.csproj" />
+    <Project Path="src/Glosa.Launcher/Glosa.Launcher.csproj" />
     <Project Path="src/Glosa.Cli/Glosa.Cli.csproj" />
     <Project Path="src/Glosa.Core/Glosa.Core.csproj" />
     <Project Path="src/Glosa.Midi.Brack/Glosa.Midi.Brack.csproj" />
