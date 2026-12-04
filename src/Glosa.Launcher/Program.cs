@@ -28,13 +28,13 @@ internal static class Program
             return string.Equals(framework, args[1], StringComparison.OrdinalIgnoreCase) ? 0 : 2;
 
         string executableName = OperatingSystem.IsWindows() ? "glosa.exe" : "glosa";
-        string executable = Path.Combine(AppContext.BaseDirectory, "runtime", framework, executableName);
+        string executable = GetRuntimeExecutable(framework, executableName);
 
         // If a package was only partly copied, retain a usable .NET 10 path where possible.
         if (!File.Exists(executable) && framework == Net11)
         {
             framework = Net10;
-            executable = Path.Combine(AppContext.BaseDirectory, "runtime", framework, executableName);
+            executable = GetRuntimeExecutable(framework, executableName);
         }
 
         if (!File.Exists(executable))
@@ -49,6 +49,17 @@ internal static class Program
         return OperatingSystem.IsWindows()
             ? LaunchWindows(executable, args)
             : ReplaceUnixProcess(executable, args);
+    }
+
+    private static string GetRuntimeExecutable(string framework, string executableName)
+    {
+        // Apple code signing treats dotted directory names inside Contents/MacOS as
+        // bundle names. Use dotless physical folder names in the macOS app bundle while
+        // retaining the real target framework monikers on Windows and Linux.
+        string runtimeFolder = OperatingSystem.IsMacOS()
+            ? framework.Replace(".0", "", StringComparison.Ordinal)
+            : framework;
+        return Path.Combine(AppContext.BaseDirectory, "runtime", runtimeFolder, executableName);
     }
 
     private static int LaunchWindows(string executable, string[] args)
