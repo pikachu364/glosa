@@ -22,6 +22,11 @@ internal static class Program
             return 0;
         }
 
+        // Exit-code based assertion also works for the Windows GUI-subsystem launcher,
+        // which intentionally has no inherited console standard output.
+        if (args.Length == 2 && args[0] == "--assert-runtime")
+            return string.Equals(framework, args[1], StringComparison.OrdinalIgnoreCase) ? 0 : 2;
+
         string executableName = OperatingSystem.IsWindows() ? "glosa.exe" : "glosa";
         string executable = Path.Combine(AppContext.BaseDirectory, "runtime", framework, executableName);
 
