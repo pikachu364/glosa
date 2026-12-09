@@ -153,6 +153,20 @@ public class RcpConverterTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LoopNestingPastTheSupportedDepthIsRefused(bool g36)
+    {
+        Assert.Throws<InvalidDataException>(() => Read(new RcpBuilder(g36).Track(0, t =>
+        {
+            for (int i = 0; i < 9; i++) t.LoopStart();
+            t.Note(60, 1, 1);
+            for (int i = 0; i < 9; i++) t.LoopEnd(2);
+            t.End();
+        })));
+    }
+
+    [Theory]
     [InlineData(2, 2)]
     [InlineData(4, 4)]
     [InlineData(0, 1)]   // the counter still lets one pass through
