@@ -14,6 +14,10 @@ public class RcpConverterTests
     private static long[] NoteOns(MidiSequence s)
         => [.. Channel(s).Where(e => (e.Status & 0xF0) == 0x90 && e.Data2 > 0).Select(e => e.Tick)];
 
+    private static byte[][] MetaData(MidiSequence s, byte type)
+        => [.. s.Events.Where(e => e.Kind == MidiEventKind.Meta && e.MetaType == type)
+                       .Select(e => s.GetData(e).ToArray())];
+
     private static MidiSequence Read(RcpBuilder rcp, int endless = 2)
         => SmfReader.Read(rcp.Build(), endless);
 
@@ -30,6 +34,36 @@ public class RcpConverterTests
         Assert.Equal(
             [(0L, 0x90, 60, 100), (24L, 0x90, 60, 0), (48L, 0x90, 62, 90), (96L, 0x90, 62, 0)],
             Channel(s));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HeaderBeatAndKeyBecomeConductorMetaEvents(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36)
+        {
+            BeatNumerator = 3,
+            BeatDenominator = 8,
+            KeySignature = 0x19, // one flat, minor
+        }.Track(0, t => t.Note(60, 48, 24).End()));
+
+        Assert.Equal(new byte[] { 3, 3, 24, 8 }, Assert.Single(MetaData(s, MetaType.TimeSignature)));
+        Assert.Equal(new byte[] { 0xFF, 1 }, Assert.Single(MetaData(s, MetaType.KeySignature)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MusicKeyChangesTheKeySignatureWithoutAdvancingTime(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36) { KeySignature = 0xFF }.Track(0, t => t
+            .Command(0xF5, 0x0B, 0, 0) // three flats
+            .Note(60, 0, 24)
+            .End()));
+
+        Assert.Equal([0L], NoteOns(s));
+        Assert.Equal(new byte[] { 0xFD, 0 }, Assert.Single(MetaData(s, MetaType.KeySignature)));
     }
 
     [Fact]
