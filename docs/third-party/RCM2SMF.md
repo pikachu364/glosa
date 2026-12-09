@@ -50,7 +50,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 | 項目 | Glosa の現状 | upstream との差・判断事項 |
 |---|---|---|
 | SysEx の `[ch]` | 複数ポート時はグローバルチャンネル番号（0～31） | upstream はポート内（0～15）。既存テストとポート仕様を確認。[3b54c73](https://github.com/shingo45endo/rcm2smf/commit/3b54c73ed8) |
-| MIDI_CH によるポート判定 | トラックヘッダーのチャンネルから `_spread` を判定 | upstream はトラック内 MIDI_CH イベントも考慮 |
+| 複数ポート使用の判定 | **修正済み**。有効なトラックのヘッダーと MIDI_CH イベントを走査して `_spread` を判定 | upstream もヘッダーと展開後の MIDI_CH イベントを `collectPortNos` で収集 | 2026-12-09 に修正。ヘッダーはPort AでもイベントでPort Bへ移るケースの SysEx `[ch]` 回帰テストを追加。
 | チャンネルOFF時の SysEx | `[ch]` を含まないユーザー定義 SysEx は送信可能 | upstream はチャンネルOFF時に抑制。[0a72f0e](https://github.com/shingo45endo/rcm2smf/commit/0a72f0e55731) |
 | 7bit 範囲外データ | 範囲外値を出力しない | upstream は検証・無視・7bitマスクの選択肢。[3b31ccb](https://github.com/shingo45endo/rcm2smf/commit/3b31ccbb4236) |
 
@@ -96,7 +96,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ## 実装・検証記録（2026-12-09）
 
-今回、差分調査と形式資料の照合で必要性を確認した8点を修正した。
+今回、差分調査と形式資料の照合で必要性を確認した9点を修正した。
 
 1. **BankPrg / BankPrgL**: CC#0 と CC#32 を常に出力し、指定されない側を0に初期化してから Program Change を送る。
 2. **Key Pressure**: ノート番号にトラックの移調量を加算し、MIDIキー範囲外は出力しない。
@@ -106,6 +106,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 6. **初期拍子・調性**: RCP2.x / RCP3.0 のヘッダーから拍子とKey Signatureを読み取り、SMFメタイベントとして出力する。拍子が不正な場合は4/4へフォールバックする。
 7. **MusicKey (F5)**: イベントのST欄を調性値としてSMF Key Signatureに変換し、イベント自体のstep時間は0として扱う。
 8. **RCP 2.x のサイズ欄オーバーフロー**: 16-bitトラックサイズがヘッダー長未満にwrapするケースでも、FE/FF終端を走査して後続トラックを保持する。16,380イベントでサイズ欄が36になる合成回帰テストを追加。
+9. **複数ポート判定**: トラックヘッダーだけでなく、MIDI_CHイベントで切り替わるポートも `_spread` に反映し、SysEx `[ch]` のグローバルチャンネル表現を適切に選択する。
 
 追加・更新した回帰テスト：
 - RCP 2.x / RCP 3.0 の双方で TrackEnd がない場合の Note Off。
@@ -115,6 +116,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 - RCP2.x / RCP3.0双方で初期拍子と初期調性がSMFメタイベントへ変換されること。
 - RCP2.x / RCP3.0双方でMusicKeyがKey Signatureを更新し、時間を進めないこと。
 - RCP2.xの宣言サイズが16-bitでwrapして44-byteヘッダー長未満になっても、TrackEndと後続トラックを正しく認識すること。
+- MIDI_CHイベントでPort Bへ切り替えた場合、SysEx `[ch]` が複数ポート用のグローバルチャンネル番号になること。
 
 変更対象：
 - `src/Glosa.Core/Rcp/RcpConverter.cs`
