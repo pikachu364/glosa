@@ -106,7 +106,7 @@ TiMidity++ の既存実装も D1=Parameter / D2=Device としており、upstrea
 5. **RCP 2.x のトラック境界**: TrackEndがなくても宣言サイズがファイル終端または妥当な次トラックヘッダーに一致する場合はサイズを優先し、後続トラックを誤って取り込まない。
 6. **初期拍子・調性**: RCP2.x / RCP3.0 のヘッダーから拍子とKey Signatureを読み取り、SMFメタイベントとして出力する。拍子が不正な場合は4/4へフォールバックする。
 7. **MusicKey (F5)**: イベントのST欄を調性値としてSMF Key Signatureに変換し、イベント自体のstep時間は0として扱う。
-8. **RCP 2.x のサイズ欄オーバーフロー**: 16-bitトラックサイズがヘッダー長未満にwrapするケースでも、FE/FF終端を走査して後続トラックを保持する。16,380イベントでサイズ欄が36になる合成回帰テストを追加。
+8. **RCP 2.x の拡張トラック長**: サイズ欄の下位2bitをサイズbit16/17として復元し、最大256KBのトラック長を扱う。TrackEndなしでも宣言長から次トラック境界を判定する。
 9. **複数ポート判定とSysEx `[ch]`**: トラックヘッダーとMIDI_CHイベントを走査し、複数ポート時だけSMF Portメタイベントを出力する。SysEx `[ch]` は常にポート内0～15で置換し、単一ポート時はソース側Port BもSMFの単一ポートへ畳み込む。
 10. **18/36トラック数**: RCP2.x / RCP3.0 の両イベント配置で18・36トラックを読み取る合成テストを追加。
 11. **ExternalCommand / KeyScan**: ExternalCommand の文字列と KeyScan の操作名を SMF Cue Point として保持し、イベントの時間進行も維持する。
@@ -118,7 +118,7 @@ TiMidity++ の既存実装も D1=Parameter / D2=Device としており、upstrea
 - BankPrg / BankPrgL の未指定 Bank Select 側が0になること。
 - RCP2.x / RCP3.0双方で初期拍子と初期調性がSMFメタイベントへ変換されること。
 - RCP2.x / RCP3.0双方でMusicKeyがKey Signatureを更新し、時間を進めないこと。
-- RCP2.xの宣言サイズが16-bitでwrapして44-byteヘッダー長未満になっても、TrackEndと後続トラックを正しく認識すること。
+- RCP2.xの拡張サイズ欄を使う64KB超トラックで、TrackEndあり／なしの双方について後続トラックを正しく認識すること。
 - MIDI_CHイベントでPort Bへ切り替えた場合、SysEx `[ch]` はPort B内の0～15で置換され、SMF Portメタイベントで出力先が分離されること。
 - Port Bだけを使う曲では、SMF Portメタイベントを出さず、SysEx `[ch]` とチャンネルを単一ポートへ畳み込むこと。
 - RCP2.x / RCP3.0双方で18トラック・36トラックのトラック数を読み取れること。
@@ -143,6 +143,19 @@ GitHub Actions run [48324211718](https://github.com/pikachu364/glosa/actions/run
 この失敗は変換処理の不具合ではなく、イベント列の比較範囲を誤ったテスト側の問題と判断した。修正は `tests/Glosa.Tests/RcpConverterTests.cs` のみで、実装コードは変更していない。修正コミット: [e079fe5](https://github.com/pikachu364/glosa/commit/e079fe5c7120ffe3468eb56293df13bd5d9bf41b)。
 
 **再検証待ち**: 上記修正後の GitHub Actions が完了するまではテスト成功と扱わない。ローカルPCでのビルド・テストも未実施。
+
+## RCP2.x 拡張トラック長の追加調査（2026-12-10）
+
+RCP2.x のトラックヘッダーは通常2-byteのトラック長を持つ。公開されている ValleyBell / MidiConverters の `rcp2mid.c` には、サイズ欄の下位2bitを16/17bit目として復元し、最大256KBまでのトラックを扱う実装がある。コメントには一部 ItoR.x 変換で使われる形式と記載されている（[実装箇所](https://github.com/ValleyBell/MidiConverters/blob/master/rcp2mid.c)）。一方、同プロジェクトの [RCPFormat.txt のトラックヘッダー記述](https://github.com/ValleyBell/MidiConverters/blob/master/RCPFormat.txt) は2-byte長を記載するものの、この拡張ビットの説明はない。したがって、すべてのRCP2.xファイルに共通する標準仕様と断定せず、互換性拡張として扱う。
+
+Glosa は従来、16-bit値をそのまま長さとして読み取っていたため、この拡張を使う大容量トラックを正しく境界判定できなかった。次を修正した。
+
+- 読み取り時に `(size & ~3) | ((size & 3) << 16)` で拡張長を復元する。
+- テストビルダーも同じ形式でサイズ欄を符号化する。これにより、従来の単純な16-bit切り捨てを「実フォーマットに沿った大容量データ」と誤認しない。
+- 64KB超かつTrackEndなしのトラックの後ろに別トラックが続くケースを追加し、宣言サイズから次トラックへ正しく移動することを検証対象にした。
+- 不正なサイズ欄などで宣言サイズを採用できない場合の終端走査フォールバックは維持する。
+
+変更対象: `RcpConverter.cs`、`RcpBuilder.cs`、`RcpConverterTests.cs`。GitHub Actions の結果は未確認であり、テスト成功とはまだ扱わない。
 
 ## 現時点の結論
 
