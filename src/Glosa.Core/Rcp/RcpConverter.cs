@@ -629,8 +629,9 @@ public static class RcpConverter
                             break;
 
                         default:
-                            // Nothing Recomposer defines: no time passes on it either.
-                            st = 0;
+                            // Unknown commands below F0 still carry a step; F0 and above
+                            // are structural/reserved values and do not advance time.
+                            st = e.Cmd < 0xF0 ? st : 0;
                             break;
                     }
                 }
