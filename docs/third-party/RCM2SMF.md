@@ -89,11 +89,10 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 1. **Yamaha D1/D2**: 公式資料または信頼できる実ファイルを探し、D1/D2それぞれのパラメータ値と生成されるSysExを照合する。根拠が確定するまでは変更しない。
 2. **SysEx `[ch]` と MIDI_CH**: 複数ポート時のチャンネル表現、トラック内の MIDI_CH によるポート変更を確認し、Glosa の既存仕様・テストと比較する。
 3. **RCP2.x トラック境界**: 64KBを超える実ファイルで、16-bitサイズ欄のオーバーフローと終端検出を検証する。
-4. **初期拍子・MusicKey**: ヘッダー拍子と F5 イベントを SMF Time Signature / Key Signature に変換する要否を確認する。
-5. **R36 / G18**: 実ファイルの入手・生成手段を調べ、個別フィクスチャとイベント単位の期待 SMF を追加する。RCP2.x / RCP3.0 のレイアウトテストだけで4形式すべての互換性確認済みとはしない。
-6. **Glosa 固有機能**: ループ・繰り返し小節、無限ループ回数と展開上限、チャンネル変更をまたぐ Note Off、複数ポート、SysEx `[ch]`、不正な7bit値の回帰テストを維持する。
-7. **追加イベント・ヘッダー情報**: UserPrg、Cue Point、SMPTE / Locate、リズム割当等は、用途と仕様が明確になった項目から検討する。
-8. **GitHub Actions**: コード変更を一通り終えた段階で CI を実行し、結果を確認する。ローカル PC でのビルド・テストはその後に行う。
+4. **RCP / R36 / G36 / G18**: 実ファイルの入手・生成手段を調べ、形式ごとの個別フィクスチャとイベント単位の期待 SMF を追加する。RCP2.x / RCP3.0 のレイアウトテストだけで4形式すべての互換性確認済みとはしない。
+5. **Glosa 固有機能**: ループ・繰り返し小節、無限ループ回数と展開上限、チャンネル変更をまたぐ Note Off、複数ポート、SysEx `[ch]`、不正な7bit値の回帰テストを維持する。
+6. **追加イベント・ヘッダー情報**: UserPrg、Cue Point、SMPTE / Locate、リズム割当等は、用途と仕様が明確になった項目から検討する。
+7. **GitHub Actions**: コード変更を一通り終えた段階で CI を実行し、結果を確認する。ローカル PC でのビルド・テストはその後に行う。
 
 ## 実装・検証記録（2026-12-09）
 
@@ -112,8 +111,12 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 - RCP 2.xでTrackEndのないトラックの後ろに別トラックが続いても、後続トラックを独立して読み取れること。
 - Key Pressure にトラックの KeyShift が適用されること。
 - BankPrg / BankPrgL の未指定 Bank Select 側が0になること。
+- RCP2.x / RCP3.0双方で初期拍子と初期調性がSMFメタイベントへ変換されること。
+- RCP2.x / RCP3.0双方でMusicKeyがKey Signatureを更新し、時間を進めないこと。
+
 変更対象：
 - `src/Glosa.Core/Rcp/RcpConverter.cs`
+- `tests/Glosa.Tests/RcpBuilder.cs`
 - `tests/Glosa.Tests/RcpConverterTests.cs`
 
 **未実施**: この作業環境から .NET ビルド・テストは実行していない。また、RCP / R36 / G36 / G18 の実ファイルを用いた相互変換比較も未実施。したがって、現時点ではソース変更とテスト追加までを確認済みとし、テスト成功とは扱わない。
