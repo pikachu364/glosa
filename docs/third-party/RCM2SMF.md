@@ -39,7 +39,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 | 項目 | Glosa の現状 | upstream の動作 | 評価 |
 |---|---|---|---|
-| Yamaha 0xD1 / 0xD2 | D1=Device、D2=Address / Parameter | upstream は 2026-09-27 の commit `6053785` で D1=Parameter、D2=Device に変更 | **未確定・変更保留**。別実装の `RCPFormat.txt` は Glosa と同じ割当を記載する一方、upstream は役割の入れ替えを明示している。一次資料または実ファイルでの照合が必要。根拠は下記「Yamaha D1/D2 の照合記録」を参照。
+| Yamaha 0xD1 / 0xD2 | D1=Device、D2=Address / Parameter | upstream は 2026-09-27 の commit `6053785` で D1=Parameter、D2=Device に変更 | **未確定・変更保留**。別実装の `RCPFormat.txt` は Glosa と同じ割当を記載する一方、upstream は役割の入れ替えを明示している。一次資料または実ファイルでの照合が必要。根拠は下記「Yamaha D1/D2 の照合記録」を参照。 |
 | 未知イベントの step 時間 | **修正済み**。0xF0未満は step を維持し、0xF0以上は0 | 0xF0未満はstepを維持、0xF0以上は0 | 2026-12-09 に修正。RCP2.x / RCP3.0双方のテスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0) |
 | BankPrg / BankPrgL | **修正済み**。CC#0 / CC#32 の両方を出し、イベントに含まれない側を0にしてから Program Change | MSB / LSB 両方を出し、未指定側を0 | 2026-12-09 に修正。既存テストの期待値を更新。[upstream](https://github.com/shingo45endo/rcm2smf/commit/6c48eab557) |
 | Key Pressure と移調 | **修正済み**。`gt + keyShift` を適用し、0～127の範囲を検証 | 通常ノートと同様に移調し、範囲外を処理 | 2026-12-09 に修正。回帰テスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd) |
@@ -56,8 +56,8 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ### その他の機能差
 
-- **初期拍子**: upstream は RCP ヘッダーの拍子を SMF Time Signature に反映。Glosa の Song / RcpBuilder は十分に保持・検証していない。[bffe394](https://github.com/shingo45endo/rcm2smf/commit/bffe39441584)
-- **MusicKey**: Glosa はステップ時間をリセットするだけ。upstream は Key Signature メタイベントを出力。
+- **初期拍子**: **修正済み**。RCP2.x / RCP3.0 ヘッダーの拍子を SMF Time Signature に反映。分子が0、または分母が2の累乗でない場合は4/4へフォールバックする。upstream の `bffe394` の修正条件も確認。[upstream](https://github.com/shingo45endo/rcm2smf/commit/bffe394415846d7978afbea92aea3bd58eae5b72)
+- **初期 Key Signature / MusicKey**: **修正済み**。ヘッダーの調性をSMF Key Signatureへ変換し、F5イベントでも調性を更新する。F5は時間を進めない。RCP2.x / RCP3.0双方のテストを追加。
 - **ExternalCommand / KeyScan**: upstream は Cue Point 等のメタイベントとして保持。Glosa は変換結果に保持しない。
 - **UserPrg（0xE0）**: upstream に定義があるが Glosa は未対応。単純な Program Change と同一視できるか確認が必要。
 - **追加ヘッダー情報**: バスモード、リズム割当、SMPTE offset、Locate、トラック種別、生のブロック情報等。SMF変換に必要か未確認。
@@ -95,24 +95,23 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 7. **追加イベント・ヘッダー情報**: UserPrg、Cue Point、SMPTE / Locate、リズム割当等は、用途と仕様が明確になった項目から検討する。
 8. **GitHub Actions**: コード変更を一通り終えた段階で CI を実行し、結果を確認する。ローカル PC でのビルド・テストはその後に行う。
 
-## 現時点の結論
-
 ## 実装・検証記録（2026-12-09）
 
-今回、差分調査で再現性の高い不具合として確認した5点を修正した。
+今回、差分調査と形式資料の照合で必要性を確認した7点を修正した。
 
 1. **BankPrg / BankPrgL**: CC#0 と CC#32 を常に出力し、指定されない側を0に初期化してから Program Change を送る。
 2. **Key Pressure**: ノート番号にトラックの移調量を加算し、MIDIキー範囲外は出力しない。
 3. **TrackEnd のないトラック**: イベント列の終端で残っているノートをそれぞれ残りゲート長の位置で終了し、SMFトラック長にも反映する。
 4. **未知イベントのstep**: 0xF0未満の未知イベントはstepを維持し、0xF0以上は0にする。
 5. **RCP 2.x のトラック境界**: TrackEndがなくても宣言サイズがファイル終端または妥当な次トラックヘッダーに一致する場合はサイズを優先し、後続トラックを誤って取り込まない。
+6. **初期拍子・調性**: RCP2.x / RCP3.0 のヘッダーから拍子とKey Signatureを読み取り、SMFメタイベントとして出力する。拍子が不正な場合は4/4へフォールバックする。
+7. **MusicKey (F5)**: イベントのST欄を調性値としてSMF Key Signatureに変換し、イベント自体のstep時間は0として扱う。
 
 追加・更新した回帰テスト：
 - RCP 2.x / RCP 3.0 の双方で TrackEnd がない場合の Note Off。
 - RCP 2.xでTrackEndのないトラックの後ろに別トラックが続いても、後続トラックを独立して読み取れること。
 - Key Pressure にトラックの KeyShift が適用されること。
 - BankPrg / BankPrgL の未指定 Bank Select 側が0になること。
-- 
 変更対象：
 - `src/Glosa.Core/Rcp/RcpConverter.cs`
 - `tests/Glosa.Tests/RcpConverterTests.cs`
@@ -121,4 +120,4 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ## 現時点の結論
 
-upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、SysEx `[ch]` と MIDI_CH によるポート判定、64KB超のRCP2.xトラック実データ検証、初期拍子・MusicKey、R36/G18の実ファイル検証。
+upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。今回、初期拍子・Key Signature・MusicKeyの変換を追加した。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、SysEx `[ch]` と MIDI_CH によるポート判定、64KB超のRCP2.xトラック実データ検証、R36/G18の実ファイル検証。
