@@ -208,6 +208,19 @@ public class RcpConverterTests
                      Channel(s).Where(e => e.Data2 > 0).Select(e => (e.Tick, e.Data1)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedMeasureCanBeRepeatedByALoop(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .Note(60, 48, 24).MeasureEnd()
+            .LoopStart().SameMeasure(0).LoopEnd(3)
+            .End()));
+
+        Assert.Equal([0L, 48, 96, 144], NoteOns(s));
+    }
+
     [Fact]
     public void ChannelsPast16GoToTheSecondPort()
     {
