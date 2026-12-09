@@ -432,6 +432,22 @@ public class RcpConverterTests
     }
 
     [Fact]
+    public void AChannelChangeToAnotherPortMakesTheExclusiveChannelGlobal()
+    {
+        MidiSequence s = Read(new RcpBuilder()
+            .UserExclusive(1, 0x43, 0x10, 0x4C, 0x08, 0x82, 0x01, 0x80, 0xF7)
+            .Track(0, t => t
+                .Command(0xE6, 0, 17, 0) // port B, channel 1
+                .Command(0x91, 0, 0x20, 0)
+                .Note(60, 48, 24)
+                .End()));
+
+        Assert.Equal(
+            new byte[] { 0xF0, 0x43, 0x10, 0x4C, 0x08, 0x10, 0x01, 0x20, 0xF7 },
+            Assert.Single(SysEx(s)).Data);
+    }
+
+    [Fact]
     public void AnExclusiveOnATrackWithNoChannelIsSentUnlessItNamesTheChannel()
     {
         MidiSequence s = Read(new RcpBuilder()
