@@ -153,8 +153,9 @@ public class RcpConverterTests
             .Note(60, 48, 24)
             .End()));
 
-        Assert.Equal([(0L, 0xB3, 0, 8), (0L, 0xC3, 5, 0), (0L, 0xB3, 7, 100), (0L, 0xE3, 0, 0x40)],
-                     Channel(s).Take(4));
+        Assert.Equal([(0L, 0xB3, 0, 8), (0L, 0xB3, 32, 0), (0L, 0xC3, 5, 0),
+                      (0L, 0xB3, 7, 100), (0L, 0xE3, 0, 0x40)],
+                     Channel(s).Take(5));
     }
 
     [Fact]
@@ -311,7 +312,7 @@ public class RcpConverterTests
 
         Assert.Equal(
             [(0L, 0xC2, 40, 0), (12L, 0xD2, 0x50, 0), (24L, 0xA2, 60, 0x30),
-             (48L, 0xB2, 32, 3), (48L, 0xC2, 7, 0)],
+             (48L, 0xB2, 0, 0), (48L, 0xB2, 32, 3), (48L, 0xC2, 7, 0)],
             Channel(s).Take(5));
     }
 
@@ -616,6 +617,28 @@ public class RcpConverterTests
             .End()));
 
         Assert.Equal([(0L, 120), (2L, 136), (4L, 152), (6L, 120)], Tempos(s));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NotesStillSoundingAtAnUnterminatedTrackAreClosed(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t.Note(60, st: 0, gt: 48)));
+
+        Assert.Equal([(0L, 0x90, 60, 100), (48L, 0x90, 60, 0)], Channel(s));
+        Assert.Equal(48L, s.Events.Where(e => e.Kind == MidiEventKind.Meta && e.MetaType == MetaType.EndOfTrack)
+                                   .Max(e => e.Ticks));
+    }
+
+    [Fact]
+    public void KeyPressureFollowsTheTracksKeyShift()
+    {
+        MidiSequence s = Read(new RcpBuilder().Track(0, t => t
+            .Command(0xED, 0, 60, 0x30)
+            .End(), keyShift: 2));
+
+        Assert.Contains(Channel(s), e => e == (0L, 0xA0, 62, 0x30));
     }
 
     [Fact]
