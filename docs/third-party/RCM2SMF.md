@@ -80,9 +80,10 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 |---|---|---|
 | [ValleyBell / MidiConverters の RCPFormat.txt](https://github.com/ValleyBell/MidiConverters/blob/master/RCPFormat.txt)（blob SHA: `be56c5f7953e8529ccd583d34c12ba47f6cd4ed8`） | D1 = Yamaha Device Data（p1=Device ID、p2=Model ID）、D2 = Yamaha Address / Parameter（p1=address low、p2=parameter） | Glosa の現行割当と一致する。ただし非公式の解析資料であり、一次資料ではない。 |
 | [upstream commit 6053785](https://github.com/shingo45endo/rcm2smf/commit/6053785946847cd2b1b423fab138b401d3b9b)（2026-09-27） | “Fix the swapped roles of YamDev and YamPara”。D1/D2 の定義を入れ替え、D1=YamPara、D2=YamDev とした | upstream の現行実装はこの割当。ただしコミット差分には根拠資料・実ファイル例が記載されていない。 |
+| [TiMidity++ 2.14.0 `rcp.c`](https://sources.debian.org/src/timidity/2.14.0-8/timidity/rcp.c)（Debian Sources） | D1を`YamahaPara`、D2を`YamahaDevice`として処理。D1で現在のbase addressとdevice/model IDを使ったSysExを生成し、D2でdevice/model IDを設定 | upstreamとは独立した既存実装もupstreamの割当と一致する。ただしソース実装であり、Recomposer公式仕様書ではない。
 | Glosa の現行実装・テスト | D1=Device、D2=Parameter。D0 の base address と組み合わせて Yamaha SysEx を生成 | 上記 RCPFormat.txt の記述を実装している。現行テストもこの解釈を前提としている。 |
 
-したがって、upstream の修正をそのまま移植すると、現行 Glosa が処理している D1/D2 の意味が逆転する。反対に、RCPFormat.txt だけを根拠に upstream の修正を誤りと断定することもできない。Recomposer の公式マニュアル・仕様書、または実機／公式ツールで作成された RCP ファイルを照合するまで、コードと既存テストは維持する。
+TiMidity++ の既存実装も D1=Parameter / D2=Device としており、upstream の解釈を独立に支持するため、現時点では upstream 側の解釈に根拠が2系統ある。一方、ValleyBell の RCPFormat.txt は逆の割当を明記している。TiMidity++ の実装がどの資料に依拠したかは未確認で、これだけで公式仕様を確定できない。実機／公式ツールで作成されたファイル、またはRecomposer公式マニュアルを確認するまでは、誤った割当へ変更する危険を避け、Glosaの現行コードと既存テストを維持する。
 
 ## 対応方針・次の検証
 
