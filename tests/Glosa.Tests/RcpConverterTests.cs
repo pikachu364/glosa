@@ -22,6 +22,25 @@ public class RcpConverterTests
         => SmfReader.Read(rcp.Build(), endless);
 
     [Theory]
+    [InlineData(false, 18)]
+    [InlineData(false, 36)]
+    [InlineData(true, 18)]
+    [InlineData(true, 36)]
+    public void RcpLayoutsReadBothEighteenAndThirtySixTrackVariants(bool g36, int trackCount)
+    {
+        var builder = new RcpBuilder(g36) { Rcp2TrackCount = trackCount };
+        for (int i = 0; i < trackCount; i++)
+        {
+            int note = 36 + i;
+            builder.Track(i % 32, t => t.Note(note, 0, 24).End());
+        }
+
+        MidiSequence s = Read(builder);
+
+        Assert.Equal(trackCount, Channel(s).Count(e => (e.Status & 0xF0) == 0x90 && e.Data2 > 0));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ANoteSoundsForItsGateAndTheNextOneWaitsItsStep(bool g36)
