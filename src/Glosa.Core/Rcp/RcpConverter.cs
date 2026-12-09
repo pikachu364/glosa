@@ -463,7 +463,7 @@ public static class RcpConverter
                 if ((track.Mode & 0x01) != 0 || unrolled.Events.Count <= 1) continue;
 
                 smf.Clear();
-                Convert(track, unrolled, smf);
+                Convert(track, unrolled, smf, conductor);
                 bodies.Add(smf.Encode());
             }
 
@@ -494,7 +494,7 @@ public static class RcpConverter
         }
 
         /// <summary>Turns one track, played out, into SMF events in <paramref name="smf"/>.</summary>
-        private void Convert(Track track, Unrolled unrolled, SmfTrack smf)
+        private void Convert(Track track, Unrolled unrolled, SmfTrack smf, SmfTrack conductor)
         {
             int midiCh = track.MidiCh;
             int channel = midiCh >= 0 ? midiCh % 16 : -1;
@@ -672,8 +672,24 @@ public static class RcpConverter
                             st = Math.Max(0, gates.Max());
                             break;
 
-                        case Cmd.KeyScan or Cmd.ExternalCommand:
-                            // Instructions to Recomposer's screen and to other programs.
+                        case Cmd.ExternalCommand:
+                        {
+                            ReadOnlySpan<byte> prefix = e.Gt switch
+                            {
+                                0 => "MCI: "u8,
+                                1 => "RUN: "u8,
+                                _ => "???: "u8,
+                            };
+                            ReadOnlySpan<byte> command = unrolled.DataOf(e);
+                            byte[] cue = new byte[prefix.Length + command.Length];
+                            prefix.CopyTo(cue);
+                            command.CopyTo(cue.AsSpan(prefix.Length));
+                            conductor.Meta(now, 0x07, cue);
+                            break;
+                        }
+                        case Cmd.KeyScan:
+                            conductor.Meta(now, 0x07,
+                                System.Text.Encoding.ASCII.GetBytes($"KeyScan: {KeyScanLabel(e.Gt)}"));
                             break;
 
                         default:
@@ -846,6 +862,34 @@ public static class RcpConverter
             case Cmd.Mks7: smf.SysEx(tick, [0xF0, 0x41, 0x32, c, g, v, 0xF7]); break;
         }
     }
+
+    private static string KeyScanLabel(int key) => key switch
+    {
+        12 => "Suspend playing",
+        18 => "Increase play bias",
+        23 => "Stop playing",
+        32 => "Show main screen",
+        33 => "Show 11th track",
+        34 => "Show 12th track",
+        35 => "Show 13th track",
+        36 => "Show 14th track",
+        37 => "Show 15th track",
+        38 => "Show 16th track",
+        39 => "Show 17th track",
+        40 => "Show 18th track",
+        48 => "Show 10th track",
+        49 => "Show 1st track",
+        50 => "Show 2nd track",
+        51 => "Show 3rd track",
+        52 => "Show 4th track",
+        53 => "Show 5th track",
+        54 => "Show 6th track",
+        55 => "Show 7th track",
+        56 => "Show 8th track",
+        57 => "Show 9th track",
+        61 => "Mute 1st track",
+        _ => "Unknown",
+    };
 
     private static bool IsPowerOfTwo(int value)
         => value > 0 && (value & (value - 1)) == 0;
