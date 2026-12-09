@@ -180,6 +180,12 @@ internal sealed class RcpTrack
         return this;
     }
 
+    public RcpTrack ExternalCommand(int st, int kind, params byte[] command)
+    {
+        Items.Add(new Item(0x99, st, kind, 0, Data: command));
+        return this;
+    }
+
     public RcpTrack LoopStart() => Add(0xF9, 0, 0, 0);
     public RcpTrack LoopEnd(int count) => Add(0xF8, count, 0, 0);
     public RcpTrack MeasureEnd() => Add(0xFD, 0, 0, 0);
