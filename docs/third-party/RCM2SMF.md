@@ -40,7 +40,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 | 項目 | Glosa の現状 | upstream の動作 | 評価 |
 |---|---|---|---|
 | Yamaha 0xD1 / 0xD2 | D1=Device、D2=Parameter | D1=Parameter、D2=Device | 解釈が逆。仕様確認後に修正候補。[6053785](https://github.com/shingo45endo/rcm2smf/commit/6053785946) |
-| 未知イベントの step 時間 | default で常に `st=0` | 0xF0 未満は step を維持、0xF0 以上は0 | 後続イベントのタイミングに影響。[c845e96](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0) |
+| 未知イベントの step 時間 | **修正済み**。0xF0未満は step を維持し、0xF0以上は0 | 0xF0未満はstepを維持、0xF0以上は0 | 2026-12-09 に修正。RCP2.x / RCP3.0双方のテスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0) |
 | BankPrg / BankPrgL | **修正済み**。CC#0 / CC#32 の両方を出し、イベントに含まれない側を0にしてから Program Change | MSB / LSB 両方を出し、未指定側を0 | 2026-12-09 に修正。既存テストの期待値を更新。[upstream](https://github.com/shingo45endo/rcm2smf/commit/6c48eab557) |
 | Key Pressure と移調 | **修正済み**。`gt + keyShift` を適用し、0～127の範囲を検証 | 通常ノートと同様に移調し、範囲外を処理 | 2026-12-09 に修正。回帰テスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd) |
 | TrackEnd がない場合 | **修正済み**。イベント列の終端で残存ノートをゲート長まで閉じる | トラック末尾で残存ノートを終了 | 2026-12-09 に修正。RCP2.x / RCP3.0双方の回帰テスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/02bfe424c7) |
@@ -97,6 +97,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 - RCP 2.x / RCP 3.0 の双方で TrackEnd がない場合の Note Off。
 - Key Pressure にトラックの KeyShift が適用されること。
 - BankPrg / BankPrgL の未指定 Bank Select 側が0になること。
+- 未知イベントは 0xF0 未満の step を保持し、0xF0 以上は時間を進めないこと。
 
 変更対象：
 - `src/Glosa.Core/Rcp/RcpConverter.cs`
