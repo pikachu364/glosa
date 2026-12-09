@@ -240,7 +240,7 @@ public class RcpConverterTests
 
         Assert.Equal([(0L, 0xB3, 0, 8), (0L, 0xB3, 32, 0), (0L, 0xC3, 5, 0),
                       (0L, 0xB3, 7, 100), (0L, 0xE3, 0, 0x40)],
-                     Channel(s).Take(6));
+            Channel(s).Take(5));
     }
 
     [Fact]
@@ -398,7 +398,7 @@ public class RcpConverterTests
         Assert.Equal(
             [(0L, 0xC2, 40, 0), (12L, 0xD2, 0x50, 0), (24L, 0xA2, 60, 0x30),
              (48L, 0xB2, 0, 0), (48L, 0xB2, 32, 3), (48L, 0xC2, 7, 0)],
-            Channel(s).Take(5));
+            Channel(s).Take(6));
     }
 
     [Fact]
