@@ -192,3 +192,18 @@ TiMidity++ 2.14.0 の `rcp.c` は D1 を Yamaha Parameter、D2 を Yamaha Device
 ## 現時点の結論
 
 upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。今回、初期拍子・Key Signature・MusicKey、ExternalCommand / KeyScan のCue Point変換を追加した。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、64KB超のRCP2.xトラック実データ検証、R36/G18の実ファイル検証。
+
+
+## 最新修正のCI結果（2026-12-10）
+
+追加の境界修正を含む commit [6df717f](https://github.com/pikachu364/glosa/commit/6df717f42872033446468c7a1fae5c6ec7c83227) の GitHub Actions run [48416637550](https://github.com/pikachu364/glosa/actions/runs/48416637550) は、Windows / macOS / Linux の全ジョブで成功した。
+
+| 環境 | Release build | テスト | パッケージ検証 |
+|---|---|---:|---|
+| Windows | 成功、警告0・エラー0 | 1,001成功 / 失敗0 / スキップ0 | 成功 |
+| macOS | 成功、警告0・エラー0 | 1,001成功 / 失敗0 / スキップ0 | 成功 |
+| Linux | 成功、警告0・エラー0 | 1,001成功 / 失敗0 / スキップ0 | 成功 |
+
+今回の追加回帰テスト `AnOversizedUnterminatedRcp2TrackDoesNotConsumeAnotherOversizedTrack` を含め、CI上で合計1,001テストが各OSで成功した。これにより、次トラック自身も拡張サイズ形式であり、先行トラックにTrackEndがない境界ケースについて、自動テストでの検証が完了した。
+
+**確認範囲の注意**: これはGitHub Actions上のReleaseビルド・自動テスト・各OS向けパッケージ検証の成功である。Recomposer公式ソフトで作成された実ファイルによる互換性検証、およびユーザーPC上での実行確認を意味しない。ローカルPCでのビルド・テストは引き続き未実施。
