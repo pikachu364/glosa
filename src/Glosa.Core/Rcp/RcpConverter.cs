@@ -585,12 +585,12 @@ public static class RcpConverter
                             break;
 
                         case >= Cmd.UserExclusive0 and <= Cmd.UserExclusive7:
-                            if (on && Seven(gt, vel))
+                            if (Seven(gt, vel))
                                 Exclusive(smf, now, song.UserExclusive[e.Cmd - Cmd.UserExclusive0],
                                           channel, gt, vel);
                             break;
                         case Cmd.TrackExclusive:
-                            if (on && Seven(gt, vel) && e.DataLength > 0)
+                            if (Seven(gt, vel) && e.DataLength > 0)
                                 Exclusive(smf, now, unrolled.DataOf(e), channel, gt, vel);
                             break;
 
