@@ -264,3 +264,10 @@ commit [fa8f0fd](https://github.com/pikachu364/glosa/commit/fa8f0fdf8e4b6e619acb
 Windows / Linuxのログではビルド警告0・エラー0とテスト1,005件成功を確認。macOSはジョブ全体・Release build・テスト・パッケージ検証の各ステップが成功していることをActionsのジョブ結果で確認した（ログ取得APIはログBlobの404を返したため、macOSの個別ログ本文は取得できていない）。
 
 **確認範囲の注意**: この結果はGitHub Actions上の3 OSでのReleaseビルド・自動テスト・パッケージ検証の成功を示す。公式Recomposer由来の実ファイルとの互換性検証、およびユーザーPC上のビルド・実行確認は含まない。ローカルPCでの検証は引き続き未実施。
+
+
+## 小節リピートとループの組み合わせ（2026-12-10）
+
+`ARepeatedMeasureCanBeRepeatedByALoop` を追加。小節リピート（SameMeasure）をループ本体に置き、ループ回数に応じて同じ小節が再展開されることをRCP2.x / RCP3.0の両形式で検証する。追加コミット [11c91e6](https://github.com/pikachu364/glosa/commit/11c91e62684da33c44bfafd2c05be19087575077)。
+
+GitHub Actions run [48426825194](https://github.com/pikachu364/glosa/actions/runs/48426825194) は Windows / macOS / Linux の全ジョブで成功。各環境でReleaseビルドは警告0・エラー0、テストは1,007成功 / 失敗0 / スキップ0。各OS固有のリリースパッケージ検証も成功。
