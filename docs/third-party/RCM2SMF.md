@@ -58,7 +58,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 - **初期拍子**: **修正済み**。RCP2.x / RCP3.0 ヘッダーの拍子を SMF Time Signature に反映。分子が0、または分母が2の累乗でない場合は4/4へフォールバックする。upstream の `bffe394` の修正条件も確認。[upstream](https://github.com/shingo45endo/rcm2smf/commit/bffe394415846d7978afbea92aea3bd58eae5b72)
 - **初期 Key Signature / MusicKey**: **修正済み**。ヘッダーの調性をSMF Key Signatureへ変換し、F5イベントでも調性を更新する。F5は時間を進めない。RCP2.x / RCP3.0双方のテストを追加。
-- **ExternalCommand / KeyScan**: upstream は Cue Point 等のメタイベントとして保持。Glosa は変換結果に保持しない。
+- **ExternalCommand / KeyScan**: **修正済み**。ExternalCommand の種別プレフィックスと継続データ、KeyScan の既知操作名を SMF Cue Point メタイベントとして conductor track に出力する。RCP2.x / RCP3.0双方の回帰テストを追加。
 - **UserPrg（0xE0）**: upstream に定義があるが Glosa は未対応。単純な Program Change と同一視できるか確認が必要。
 - **追加ヘッダー情報**: バスモード、リズム割当、SMPTE offset、Locate、トラック種別、生のブロック情報等。SMF変換に必要か未確認。
 
@@ -96,7 +96,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ## 実装・検証記録（2026-12-09）
 
-今回、差分調査と形式資料の照合で必要性を確認した10点を修正・補強した。
+今回、差分調査と形式資料の照合で必要性を確認した11点を修正・補強した。
 
 1. **BankPrg / BankPrgL**: CC#0 と CC#32 を常に出力し、指定されない側を0に初期化してから Program Change を送る。
 2. **Key Pressure**: ノート番号にトラックの移調量を加算し、MIDIキー範囲外は出力しない。
@@ -108,6 +108,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 8. **RCP 2.x のサイズ欄オーバーフロー**: 16-bitトラックサイズがヘッダー長未満にwrapするケースでも、FE/FF終端を走査して後続トラックを保持する。16,380イベントでサイズ欄が36になる合成回帰テストを追加。
 9. **複数ポート判定**: トラックヘッダーだけでなく、MIDI_CHイベントで切り替わるポートも `_spread` に反映し、SysEx `[ch]` のグローバルチャンネル表現を適切に選択する。
 10. **18/36トラック数**: RCP2.x / RCP3.0 の両イベント配置で18・36トラックを読み取る合成テストを追加。
+11. **ExternalCommand / KeyScan**: ExternalCommand の文字列と KeyScan の操作名を SMF Cue Point として保持し、イベントの時間進行も維持する。
 
 追加・更新した回帰テスト：
 - RCP 2.x / RCP 3.0 の双方で TrackEnd がない場合の Note Off。
@@ -119,6 +120,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 - RCP2.xの宣言サイズが16-bitでwrapして44-byteヘッダー長未満になっても、TrackEndと後続トラックを正しく認識すること。
 - MIDI_CHイベントでPort Bへ切り替えた場合、SysEx `[ch]` が複数ポート用のグローバルチャンネル番号になること。
 - RCP2.x / RCP3.0双方で18トラック・36トラックのトラック数を読み取れること。
+- RCP2.x / RCP3.0双方でExternalCommand / KeyScanがCue Pointへ変換され、時間進行が維持されること。
 
 変更対象：
 - `src/Glosa.Core/Rcp/RcpConverter.cs`
@@ -129,4 +131,4 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ## 現時点の結論
 
-upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。今回、初期拍子・Key Signature・MusicKeyの変換を追加した。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、SysEx `[ch]` と MIDI_CH によるポート判定、64KB超のRCP2.xトラック実データ検証、R36/G18の実ファイル検証。
+upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。今回、初期拍子・Key Signature・MusicKey、ExternalCommand / KeyScan のCue Point変換を追加した。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、SysEx `[ch]` の仕様判断、64KB超のRCP2.xトラック実データ検証、R36/G18の実ファイル検証。
