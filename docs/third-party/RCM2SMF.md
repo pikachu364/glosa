@@ -41,9 +41,9 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 |---|---|---|---|
 | Yamaha 0xD1 / 0xD2 | D1=Device、D2=Parameter | D1=Parameter、D2=Device | 解釈が逆。仕様確認後に修正候補。[6053785](https://github.com/shingo45endo/rcm2smf/commit/6053785946) |
 | 未知イベントの step 時間 | default で常に `st=0` | 0xF0 未満は step を維持、0xF0 以上は0 | 後続イベントのタイミングに影響。[c845e96](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0) |
-| BankPrg / BankPrgL | 対応する CC#0 または CC#32 の片方と Program Change | MSB / LSB 両方を出し、未指定側を0 | Bank Select 出力が不完全。[6c48eab](https://github.com/shingo45endo/rcm2smf/commit/6c48eab557) |
-| Key Pressure と移調 | ノート番号に `keyShift` を適用しない | 通常ノートと同様に移調し、範囲外を処理 | 移調時に対象キーがずれる。[9b4dab3](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd) |
-| TrackEnd がない場合 | 残存ノートを閉じない | トラック末尾で残存ノートを終了 | SMF に Note Off が残らない可能性。[02bfe42](https://github.com/shingo45endo/rcm2smf/commit/02bfe424c7) |
+| BankPrg / BankPrgL | **修正済み**。CC#0 / CC#32 の両方を出し、イベントに含まれない側を0にしてから Program Change | MSB / LSB 両方を出し、未指定側を0 | 2026-12-09 に修正。既存テストの期待値を更新。[upstream](https://github.com/shingo45endo/rcm2smf/commit/6c48eab557) |
+| Key Pressure と移調 | **修正済み**。`gt + keyShift` を適用し、0～127の範囲を検証 | 通常ノートと同様に移調し、範囲外を処理 | 2026-12-09 に修正。回帰テスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd) |
+| TrackEnd がない場合 | **修正済み**。イベント列の終端で残存ノートをゲート長まで閉じる | トラック末尾で残存ノートを終了 | 2026-12-09 に修正。RCP2.x / RCP3.0双方の回帰テスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/02bfe424c7) |
 
 ### 仕様判断が必要な項目
 
@@ -85,4 +85,25 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ## 現時点の結論
 
-この調査はソースコード・テスト・upstream コミット差分に基づく静的比較。実ファイルによる変換比較、変更後のテスト実行、コンバーター本体のコード変更はまだ行っていない。upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを先行する。
+## 実装・検証記録（2026-12-09）
+
+今回、差分調査で再現性の高い不具合として確認した3点を修正した。
+
+1. **BankPrg / BankPrgL**: CC#0 と CC#32 を常に出力し、指定されない側を0に初期化してから Program Change を送る。
+2. **Key Pressure**: ノート番号にトラックの移調量を加算し、MIDIキー範囲外は出力しない。
+3. **TrackEnd のないトラック**: イベント列の終端で残っているノートをそれぞれ残りゲート長の位置で終了し、SMFトラック長にも反映する。
+
+追加・更新した回帰テスト：
+- RCP 2.x / RCP 3.0 の双方で TrackEnd がない場合の Note Off。
+- Key Pressure にトラックの KeyShift が適用されること。
+- BankPrg / BankPrgL の未指定 Bank Select 側が0になること。
+
+変更対象：
+- `src/Glosa.Core/Rcp/RcpConverter.cs`
+- `tests/Glosa.Tests/RcpConverterTests.cs`
+
+**未実施**: この作業環境から .NET ビルド・テストは実行していない。また、RCP / R36 / G36 / G18 の実ファイルを用いた相互変換比較も未実施。したがって、現時点ではソース変更とテスト追加までを確認済みとし、テスト成功とは扱わない。
+
+## 現時点の結論
+
+upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、未知イベントの step、SysEx `[ch]` と MIDI_CH によるポート判定、RCP2.x の長大トラック境界、初期拍子・MusicKey、R36/G18の実ファイル検証。
