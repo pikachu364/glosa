@@ -500,7 +500,9 @@ public static class RcpConverter
         {
             int midiCh = track.MidiCh;
             int channel = midiCh >= 0 ? midiCh % 16 : -1;
-            int port = midiCh >= 0 ? midiCh / 16 : 0;
+            // When every active track uses the same source port, collapse it to the
+            // sole SMF port. Keep port metadata only when the song spans multiple ports.
+            int port = _spread && midiCh >= 0 ? midiCh / 16 : 0;
             int keyShift = (track.KeyShift & 0x80) != 0
                 ? 0
                 : song.PlayBias + track.KeyShift - (track.KeyShift >= 0x40 ? 0x80 : 0);
@@ -583,13 +585,13 @@ public static class RcpConverter
                             break;
 
                         case >= Cmd.UserExclusive0 and <= Cmd.UserExclusive7:
-                            if (Seven(gt, vel))
+                            if (on && Seven(gt, vel))
                                 Exclusive(smf, now, song.UserExclusive[e.Cmd - Cmd.UserExclusive0],
-                                          _spread ? midiCh : channel, gt, vel);
+                                          channel, gt, vel);
                             break;
                         case Cmd.TrackExclusive:
-                            if (Seven(gt, vel) && e.DataLength > 0)
-                                Exclusive(smf, now, unrolled.DataOf(e), _spread ? midiCh : channel, gt, vel);
+                            if (on && Seven(gt, vel) && e.DataLength > 0)
+                                Exclusive(smf, now, unrolled.DataOf(e), channel, gt, vel);
                             break;
 
                         case Cmd.RolandBase:
@@ -645,7 +647,7 @@ public static class RcpConverter
                                 int oldPort = port;
                                 midiCh = gt - 1;
                                 channel = midiCh >= 0 ? midiCh % 16 : -1;
-                                if (midiCh >= 0) port = midiCh / 16;
+                                if (midiCh >= 0) port = _spread ? midiCh / 16 : 0;
                                 if (port != oldPort) smf.Meta(now, 0x21, [(byte)port]);
                             }
                             break;
