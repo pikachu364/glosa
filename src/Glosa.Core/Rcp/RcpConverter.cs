@@ -108,10 +108,12 @@ public static class RcpConverter
             if (b[at..].StartsWith("RCFW"u8)) break;
 
             int size = BinaryPrimitives.ReadUInt16LittleEndian(b[at..]);
+            // RCP2 uses the low two bits of the 16-bit field as size bits 16 and 17.
+            // This permits tracks up to 256 KB while keeping the event-aligned low bits.
+            size = (size & ~0x03) | ((size & 0x03) << 16);
 
-            // A track longer than 64 KB wraps its 16-bit size field. If the declared
-            // size is impossible, or does not land on an end mark / next-track boundary,
-            // find the actual end mark instead.
+            // If the declared size is impossible, or does not land on an end mark /
+            // next-track boundary, find the actual end mark instead.
             bool usableSize = size >= HeaderLength && size <= b.Length - at;
             int end = usableSize ? at + size : at + HeaderLength;
             bool nextTrack = false;
