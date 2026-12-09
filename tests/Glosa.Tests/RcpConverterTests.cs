@@ -85,6 +85,38 @@ public class RcpConverterTests
         Assert.Equal(new byte[] { 0xFD, 0 }, Assert.Single(MetaData(s, MetaType.KeySignature)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExternalCommandsBecomeCuePointsWithoutChangingTheirTiming(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .ExternalCommand(48, 0, (byte)'P', (byte)'L', (byte)'A', (byte)'Y')
+            .Note(60, 0, 24)
+            .End()));
+
+        Assert.Equal(
+            new byte[] { (byte)'M', (byte)'C', (byte)'I', (byte)':', (byte)' ', (byte)'P', (byte)'L', (byte)'A', (byte)'Y' },
+            Assert.Single(MetaData(s, MetaType.CuePoint)));
+        Assert.Equal([48L], NoteOns(s));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeyScanCommandsBecomeCuePointsWithoutChangingTheirTiming(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .Command(0xE5, 48, 49, 0) // show the first track
+            .Note(60, 0, 24)
+            .End()));
+
+        Assert.Equal(
+            System.Text.Encoding.ASCII.GetBytes("KeyScan: Show 1st track"),
+            Assert.Single(MetaData(s, MetaType.CuePoint)));
+        Assert.Equal([48L], NoteOns(s));
+    }
+
     [Fact]
     public void TheTitleAndTheMemoAreKept()
     {
