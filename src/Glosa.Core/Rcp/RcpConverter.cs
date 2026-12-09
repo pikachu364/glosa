@@ -320,9 +320,7 @@ public static class RcpConverter
                     break;
 
                 case Cmd.LoopStart:
-                    if (loops.Count >= MaxLoopNest)
-                        throw new InvalidDataException(Strings.RcpLoopTooLarge);
-                    loops.Push((i, returnTo, -1));
+                    if (loops.Count < MaxLoopNest) loops.Push((i, returnTo, -1));
                     i++;
                     break;
 

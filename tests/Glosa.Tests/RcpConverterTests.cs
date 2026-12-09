@@ -355,6 +355,22 @@ public class RcpConverterTests
         Assert.Throws<InvalidDataException>(Build);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NestedLoopsExpandIndependently(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .LoopStart()
+                .LoopStart()
+                    .Note(60, 1, 1)
+                .LoopEnd(2)
+            .LoopEnd(2)
+            .End()));
+
+        Assert.Equal(4, NoteOns(s).Length);
+    }
+
     [Fact]
     public void TheLimitIsForTheWholeSong()
     {
