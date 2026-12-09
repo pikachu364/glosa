@@ -49,8 +49,8 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 | 項目 | Glosa の現状 | upstream との差・判断事項 |
 |---|---|---|
-| SysEx の `[ch]` | 複数ポート時はグローバルチャンネル番号（0～31） | upstream はポート内（0～15）。既存テストとポート仕様を確認。[3b54c73](https://github.com/shingo45endo/rcm2smf/commit/3b54c73ed8) |
-| 複数ポート使用の判定 | **修正済み**。有効なトラックのヘッダーと MIDI_CH イベントを走査して `_spread` を判定 | upstream もヘッダーと展開後の MIDI_CH イベントを `collectPortNos` で収集 | 2026-12-09 に修正。ヘッダーはPort AでもイベントでPort Bへ移るケースの SysEx `[ch]` 回帰テストを追加。 |
+| SysEx の `[ch]` | **修正済み**。単一ポートでも複数ポートでも、ポート内チャンネル（0～15）を置換値に使う | upstream は常に `chNo`（0～15）を渡す。[3b54c73](https://github.com/shingo45endo/rcm2smf/commit/3b54c73ed8) | 2026-12-09 に修正。複数ポート曲でPort Bのチャンネル5が0x05、Port Bへ切り替えたチャンネル1が0x00になる回帰テストを追加。
+| 複数ポート使用の判定 | **修正済み**。有効なトラックのヘッダーと MIDI_CH イベントを走査して `_spread` を判定。複数ポート時のみSMF Portメタイベントを出し、単一ポート時はソース側のPort BもSMFの単一ポートへ畳み込む | upstream もヘッダーと展開後の MIDI_CH イベントを `collectPortNos` で収集し、複数ポート時のみPortメタイベントを出力 | 2026-12-09 に修正。ヘッダーはPort AでもイベントでPort Bへ移るケース、およびPort Bだけを使う曲の両方をテスト。 |
 | チャンネルOFF時の SysEx | `[ch]` を含まないユーザー定義 SysEx は送信可能 | upstream はチャンネルOFF時に抑制。[0a72f0e](https://github.com/shingo45endo/rcm2smf/commit/0a72f0e55731) |
 | 7bit 範囲外データ | 範囲外値を出力しない | upstream は検証・無視・7bitマスクの選択肢。[3b31ccb](https://github.com/shingo45endo/rcm2smf/commit/3b31ccbb4236) |
 
@@ -107,7 +107,7 @@ TiMidity++ の既存実装も D1=Parameter / D2=Device としており、upstrea
 6. **初期拍子・調性**: RCP2.x / RCP3.0 のヘッダーから拍子とKey Signatureを読み取り、SMFメタイベントとして出力する。拍子が不正な場合は4/4へフォールバックする。
 7. **MusicKey (F5)**: イベントのST欄を調性値としてSMF Key Signatureに変換し、イベント自体のstep時間は0として扱う。
 8. **RCP 2.x のサイズ欄オーバーフロー**: 16-bitトラックサイズがヘッダー長未満にwrapするケースでも、FE/FF終端を走査して後続トラックを保持する。16,380イベントでサイズ欄が36になる合成回帰テストを追加。
-9. **複数ポート判定**: トラックヘッダーだけでなく、MIDI_CHイベントで切り替わるポートも `_spread` に反映し、SysEx `[ch]` のグローバルチャンネル表現を適切に選択する。
+9. **複数ポート判定とSysEx `[ch]`**: トラックヘッダーとMIDI_CHイベントを走査し、複数ポート時だけSMF Portメタイベントを出力する。SysEx `[ch]` は常にポート内0～15で置換し、単一ポート時はソース側Port BもSMFの単一ポートへ畳み込む。
 10. **18/36トラック数**: RCP2.x / RCP3.0 の両イベント配置で18・36トラックを読み取る合成テストを追加。
 11. **ExternalCommand / KeyScan**: ExternalCommand の文字列と KeyScan の操作名を SMF Cue Point として保持し、イベントの時間進行も維持する。
 
@@ -119,7 +119,8 @@ TiMidity++ の既存実装も D1=Parameter / D2=Device としており、upstrea
 - RCP2.x / RCP3.0双方で初期拍子と初期調性がSMFメタイベントへ変換されること。
 - RCP2.x / RCP3.0双方でMusicKeyがKey Signatureを更新し、時間を進めないこと。
 - RCP2.xの宣言サイズが16-bitでwrapして44-byteヘッダー長未満になっても、TrackEndと後続トラックを正しく認識すること。
-- MIDI_CHイベントでPort Bへ切り替えた場合、SysEx `[ch]` が複数ポート用のグローバルチャンネル番号になること。
+- MIDI_CHイベントでPort Bへ切り替えた場合、SysEx `[ch]` はPort B内の0～15で置換され、SMF Portメタイベントで出力先が分離されること。
+- Port Bだけを使う曲では、SMF Portメタイベントを出さず、SysEx `[ch]` とチャンネルを単一ポートへ畳み込むこと。
 - RCP2.x / RCP3.0双方で18トラック・36トラックのトラック数を読み取れること。
 - RCP2.x / RCP3.0双方でExternalCommand / KeyScanがCue Pointへ変換され、時間進行が維持されること。
 
@@ -132,4 +133,4 @@ TiMidity++ の既存実装も D1=Parameter / D2=Device としており、upstrea
 
 ## 現時点の結論
 
-upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。今回、初期拍子・Key Signature・MusicKey、ExternalCommand / KeyScan のCue Point変換を追加した。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、SysEx `[ch]` の仕様判断、64KB超のRCP2.xトラック実データ検証、R36/G18の実ファイル検証。
+upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。今回、初期拍子・Key Signature・MusicKey、ExternalCommand / KeyScan のCue Point変換を追加した。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、64KB超のRCP2.xトラック実データ検証、R36/G18の実ファイル検証。
