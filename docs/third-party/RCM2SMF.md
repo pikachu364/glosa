@@ -87,18 +87,20 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ## 実装・検証記録（2026-12-09）
 
-今回、差分調査で再現性の高い不具合として確認した3点を修正した。
+今回、差分調査で再現性の高い不具合として確認した5点を修正した。
 
 1. **BankPrg / BankPrgL**: CC#0 と CC#32 を常に出力し、指定されない側を0に初期化してから Program Change を送る。
 2. **Key Pressure**: ノート番号にトラックの移調量を加算し、MIDIキー範囲外は出力しない。
 3. **TrackEnd のないトラック**: イベント列の終端で残っているノートをそれぞれ残りゲート長の位置で終了し、SMFトラック長にも反映する。
+4. **未知イベントのstep**: 0xF0未満の未知イベントはstepを維持し、0xF0以上は0にする。
+5. **RCP 2.x のトラック境界**: TrackEndがなくても宣言サイズがファイル終端または妥当な次トラックヘッダーに一致する場合はサイズを優先し、後続トラックを誤って取り込まない。
 
 追加・更新した回帰テスト：
 - RCP 2.x / RCP 3.0 の双方で TrackEnd がない場合の Note Off。
+- RCP 2.xでTrackEndのないトラックの後ろに別トラックが続いても、後続トラックを独立して読み取れること。
 - Key Pressure にトラックの KeyShift が適用されること。
 - BankPrg / BankPrgL の未指定 Bank Select 側が0になること。
-- 未知イベントは 0xF0 未満の step を保持し、0xF0 以上は時間を進めないこと。
-
+- 
 変更対象：
 - `src/Glosa.Core/Rcp/RcpConverter.cs`
 - `tests/Glosa.Tests/RcpConverterTests.cs`
@@ -107,4 +109,4 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ## 現時点の結論
 
-upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、未知イベントの step、SysEx `[ch]` と MIDI_CH によるポート判定、RCP2.x の長大トラック境界、初期拍子・MusicKey、R36/G18の実ファイル検証。
+upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、SysEx `[ch]` と MIDI_CH によるポート判定、64KB超のRCP2.xトラック実データ検証、初期拍子・MusicKey、R36/G18の実ファイル検証。
