@@ -211,6 +211,24 @@ public class RcpConverterTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ARepeatedMeasureWithAnOutOfRangeTargetIsRefused(bool g36)
+    {
+        Assert.Throws<InvalidDataException>(() => Read(new RcpBuilder(g36).Track(0, t =>
+            t.SameMeasure(1000).End())));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedMeasureThatPointsToItselfIsRefused(bool g36)
+    {
+        Assert.Throws<InvalidDataException>(() => Read(new RcpBuilder(g36).Track(0, t =>
+            t.SameMeasure(0).End())));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ARepeatedMeasureCanBeRepeatedByALoop(bool g36)
     {
         MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
