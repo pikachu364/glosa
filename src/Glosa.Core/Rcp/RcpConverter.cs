@@ -412,8 +412,21 @@ public static class RcpConverter
         /// Whether the tracks use more than one port. A <c>[ch]</c> in an exclusive then
         /// stands for the 0-31 number rather than the part within the port.
         /// </summary>
-        private readonly bool _spread =
-            song.Tracks.Select(t => t.MidiCh >= 0 ? t.MidiCh / 16 : 0).Distinct().Count() > 1;
+        private readonly bool _spread = UsesMultiplePorts(song);
+
+        private static bool UsesMultiplePorts(Song song)
+        {
+            var ports = new HashSet<int>();
+            foreach (Track track in song.Tracks)
+            {
+                if ((track.Mode & 0x01) != 0 || track.Events.Count <= 1) continue;
+                if (track.MidiCh >= 0) ports.Add(track.MidiCh / 16);
+                foreach (Event e in track.Events)
+                    if (e.Cmd == Cmd.MidiChannel && e.Gt is >= 1 and <= 32)
+                        ports.Add((e.Gt - 1) / 16);
+            }
+            return ports.Count > 1;
+        }
 
         public byte[] Build(ReadOnlySpan<byte> file)
         {
