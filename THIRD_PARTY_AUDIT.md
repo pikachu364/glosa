@@ -361,3 +361,101 @@ Avalonia 12.2.1 はテスト済みのバージョンとして記録する。Aval
 この節は、ユーザーによる Windows 11 実機テストの結果を記録したものです。全 OS・全 CPU アーキテクチャでの実機動作を保証するものではありません。また、.NET 11 対応の完了は、第三者依存関係・ライセンス通知の全 RID 実物照合が完了したことを意味しません。
 
 .NET 11 と Avalonia 12.2.1 の検証結果は、第三者ライブラリのバージョン・ライセンス情報の調査結果とは分けて記録します。
+
+## 11. RCP 系コンバーターの追加調査（2026-12-09）
+
+### 11.1 調査対象と基準
+
+- 対象ブランチ: `chore/update-third-party-notices`
+- Glosa の実装: `src/Glosa.Core/Rcp/RcpConverter.cs`
+- Glosa のテスト: `tests/Glosa.Tests/RcpConverterTests.cs`
+- テスト用データ生成: `tests/Glosa.Tests/RcpBuilder.cs`
+- upstream: [shingo45endo/rcm2smf](https://github.com/shingo45endo/rcm2smf)
+- upstream の確認 HEAD: [e7970973908ae2e49a64754a61fb1c395279f586](https://github.com/shingo45endo/rcm2smf/commit/e7970973908ae2e49a64754a61fb1c395279f586)（2026-10-31）
+- Glosa の確認したソース blob: `RcpConverter.cs` = `fb7045f5cad428ee74c57c28e20c490ca01b98ea`
+
+この調査では RCP / R36 / G36 / G18 を一つの RCP 系変換機能として扱う。MCP は upstream の対応対象だが、Glosa の現在の `RcpConverter.IsRecomposer` は RCP 2.x と RCP 3.0 のシグネチャのみを受け付けるため、今回の更新対象には含めない。
+
+### 11.2 Glosa の実装構造と形式カバレッジ
+
+Glosa は独立した4つのコンバーターではなく、`RcpConverter` が2種類のイベント配置を読み取り、共通の変換処理へ渡す構造である。
+
+| Glosa 側の入口 | バイナリ配置 | イベント長 | 共通変換 |
+|---|---|---:|---|
+| RCP / R36 | RCP 2.x | 4 bytes | `Writer` |
+| G36 / G18 | RCP 3.0 | 6 bytes | `Writer` |
+
+RCP 2.x は `ReadRcp2`、RCP 3.0 は `ReadRcp3` で読み取り、イベントを `Event(Cmd, St, Gt, Vel, At)` に正規化している。ループ・繰り返し小節を `Unroll` で展開した後、共通の `Writer.Convert` が SMF を生成する。
+
+テスト用 `RcpBuilder` は RCP 2.x と G36（RCP 3.0）の2種類を生成できる。一方、R36 と G18 を個別に識別・検証する専用フィクスチャは現状確認できない。したがって、現行テストが2つのバイナリ配置を検証していることと、R36 / G18 の実ファイル互換性が検証済みであることは区別する。更新時には実ファイルまたは仕様に基づく専用フィクスチャを追加する。
+
+### 11.3 upstream の最新コミットで増えた解析情報
+
+upstream HEAD `e797097` は「Read all the known fields of RCP, G36, and MCP files」。RCP 2.x と G36 のヘッダー・トラックから、従来読み捨てていた既知フィールドを保持する変更である。
+
+| 形式 | upstream が追加で保持する情報 | Glosa の現状 | MIDI変換への影響・扱い |
+|---|---|---|---|
+| RCP 2.x | 元ヘッダーID、バスモード、元トラック数、音色ファイル番号、リズム割り当て、トラック種別、生のブロックサイズ、トラック後の trailer | タイトル、拍子以外の一部基本値、メモ、ユーザーSysEx、MIDIチャンネル、キーシフト、STシフト、モード、トラックイベントを保持 | 情報保持の拡張候補。バスモード・音色ファイル番号・リズム割り当て等は、現状のSMF出力でどう使うか要件確認が必要。トラック種別はノート解釈・トラック分類への影響を調べる |
+| G36 / RCP 3.0 | 元ヘッダーID、著作権欄、SMPTE offset、バスモード、Locate位置、リズム割り当て、トラック種別、生のブロックサイズ、trailer | タイトル、基本テンポ・TimeBase・PlayBias、メモ、ユーザーSysEx、基本トラック情報とイベントを保持 | SMPTE offset や Locate 情報をSMFへどう反映するかは別途仕様判断。トラック種別とリズム割り当ては優先して意味を確認 |
+| MCP | ヘッダーID、raw key、バスモード等 | MCP の入力形式自体を受け付けない | 今回の RCP 系更新では対象外。将来 MCP をサポートする場合に別調査 |
+
+このコミットは主にパーサーが既知フィールドを読み取って内部オブジェクトに保持する変更であり、表中の全項目がSMF出力を変えるわけではない。Glosa は MIDI 変換に必要な情報を中心に保持する設計なので、全フィールドを無条件に移植するのではなく、変換結果・編集機能・将来の情報保持に必要な項目を選別する。
+
+### 11.4 既存のイベント変換差分の再確認
+
+第9.1節に記載した差分は、Glosa の現行ソースでも引き続き確認できた。
+
+| 優先度 | 項目 | 現行 Glosa の実装 | upstream の動作 | 調査判断 |
+|---|---|---|---|---|
+| 高 | Yamaha 0xD1 / 0xD2 | D1をDevice、D2をParameterとして定義 | D1をParameter、D2をDeviceとして定義 | 取り違えを修正する候補。既存テストの期待値も更新する |
+| 高 | BankPrg / BankPrgL | 各イベントで対応するCC#0またはCC#32の片方とProgram Changeを出力 | MSBとLSBの両方を出力し、未指定側を0にしてからProgram Change | 上流仕様に合わせる候補。BankPrgLのバイト順を含むテストが必要 |
+| 高 | Key Pressure | ノート番号に `keyShift` を加えない | 通常ノートと同様に移調し、範囲外はオクターブ単位で折り返す | 移調時に対象キーがずれる差。通常ノートと同じ移調規則を検証する |
+| 高 | 未知イベントのステップ時間 | switch の default で常に `st = 0` | 0xF0未満の未知イベントはステップ時間を維持し、0xF0以上は0にする | 後続イベントのタイミングが変わる。未知コマンドの境界値を含むテストを追加 |
+| 高 | TrackEnd のないトラック | 明示的なTrackEndがない場合、残存ノートの終了を追加しない | トラック末尾で残存ノートを終了する | SMFにノート終了が残らない可能性。TrackEndあり／なし双方を検証 |
+| 中 | 初期拍子 | RCP 2.x / RCP 3.0 の拍子フィールドをSongに保持せず、SMFへ初期Time Signatureを出さない | 有効な分子・分母を初期Time Signatureとして出力 | パーサー、内部モデル、SMF出力、テストの一体変更が必要 |
+| 中 | MusicKey | ステップ時間をリセットするだけでKey Signatureを出さない | Key Signatureメタイベントを出力 | 曲中の調号情報が失われる。値の符号・長短調変換を検証 |
+| 中 | KeyScan / ExternalCommand | MIDI出力に保持しない | Cue Point等のメタイベントに変換 | ノート再生以外の情報保持機能。必要性を確認して追加 |
+| 要判断 | SysExの[ch] | 複数ポート時はグローバルチャンネル番号を使用 | 常にポート内の0～15を使用 | 既存のGlosaテストと互換性があるため、ポート仕様を明文化してから決定 |
+| 要判断 | MIDI_CHによるポート判定 | トラックヘッダーのチャンネルのみから `_spread` を決定 | トラック内のMIDI_CHイベントも含めてポート使用状況を判定 | イベントでポートを切り替える曲のSysEx・Port metaを検証 |
+| 要判断 | チャンネルOFF時のSysEx | [ch]を含まないユーザー定義SysEx等は送信可能 | チャンネルOFF時は関連SysEx処理を抑制 | Glosa側の既存テストが意図した挙動か確認。単純な上流追従はしない |
+| 要判断 | 7bit範囲外データ | `Seven` により範囲外値を出力しない | upstream は検証・無視・7bitマスクを選択する仕組みを持つ | 不正値を破棄する現行方針を維持するか、互換モードを設けるか判断 |
+
+関連する upstream 修正:
+- Yamaha D1/D2: [6053785](https://github.com/shingo45endo/rcm2smf/commit/6053785946)
+- 未知イベントのステップ時間: [c845e96](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0)
+- Bank Select: [6c48eab](https://github.com/shingo45endo/rcm2smf/commit/6c48eab557)
+- Key Pressure の移調: [9b4dab3](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd)
+- TrackEnd がない場合のノート終了: [02bfe42](https://github.com/shingo45endo/rcm2smf/commit/02bfe424c7)
+- ポートと[ch]の扱い: [3b54c73](https://github.com/shingo45endo/rcm2smf/commit/3b54c73ed8)
+- チャンネルOFF時のSysEx: [0a72f0e](https://github.com/shingo45endo/rcm2smf/commit/0a72f0e55731)
+- 初期拍子の判定: [bffe394](https://github.com/shingo45endo/rcm2smf/commit/bffe39441584)
+
+### 11.5 Glosa 固有の実装で維持・回帰確認すべき点
+
+upstreamとの差分を取り込む際、次のGlosa側の処理を不用意に失わないこと。
+
+- ループと繰り返し小節を展開する `Unroll`、無限ループ回数設定、ネスト・連鎖・全曲合計の展開上限。
+- ノート開始時のMIDIチャンネルとポートを記録し、途中でチャンネルが変わっても元の出力先へNote Offを送る処理。
+- 4バイト／6バイトイベントを共通イベントへ正規化する設計。
+- 不正な7bit値を出力しない現行方針（変更する場合は仕様決定が必要）。
+- Glosa の複数ポート対応と、既存のSysEx [ch] 置換テスト。
+
+これらは単純なコード同期ではなく、Glosaの既存機能・設計上の選択である。upstreamの同名処理に置き換える前に回帰テストを用意する。
+
+### 11.6 追加調査・実装前に必要な検証
+
+1. RCP / R36 / G36 / G18 の実ファイルを集め、ヘッダー識別・トラック境界・イベント数・終端・trailerを比較する。
+2. RCP 2.x / RCP 3.0 の両方について、R36 / G18 を含むテストフィクスチャを追加する。
+3. Yamaha、Bank Select、Key Pressure、未知イベント、TrackEndなし、拍子、MusicKeyについて、期待されるSMFイベント列をテストで固定する。
+4. MIDI_CHイベントでポートを切り替える曲、チャンネルOFFの曲、複数ポートのSysExを実データで確認する。
+5. upstreamの変更を項目単位で移植し、Glosa固有のループ処理・ノート終了・ポート処理に対する回帰テストを実行する。
+6. 既知フィールドの追加は、変換出力に必要なものと情報保持目的のものを分け、内部モデルへ取り込む範囲を決定する。
+
+### 11.7 現時点の結論と作業状態
+
+- upstream の確認 HEAD は `e7970973908ae2e49a64754a61fb1c395279f586`。2026-12-09時点で GitHub のコミット一覧から確認した最新コミットである。
+- Glosa は RCP 2.x / RCP 3.0 の2つの配置を一つの変換経路で扱う。R36 / G18 専用テストは未確認。
+- イベント変換には、Yamaha D1/D2、Bank Select、Key Pressure、未知イベントの時間、TrackEndなしのノート終了など、出力に影響する差分が残っている。
+- upstream HEAD の直近変更は既知ヘッダー・トラックフィールドの保持が中心。これらはすべてをSMFへ出すべきとは限らず、必要性を選別する。
+- ポート／SysExの挙動など、Glosa側で意図的に異なる可能性がある部分は仕様決定を保留する。
+- この節の追加調査はソースコード・コミット差分に基づく静的調査である。実ファイルによる変換比較、変更後のテスト実行、コンバーターのコード変更はまだ実施していない。
