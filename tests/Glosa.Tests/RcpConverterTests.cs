@@ -632,6 +632,17 @@ public class RcpConverterTests
     }
 
     [Fact]
+    public void AnUnterminatedRcp2TrackDoesNotConsumeTheFollowingTrack()
+    {
+        MidiSequence s = Read(new RcpBuilder()
+            .Track(0, t => t.Note(60, st: 0, gt: 24))
+            .Track(1, t => t.Note(62, st: 0, gt: 24).End()));
+
+        Assert.Contains(Channel(s), e => e == (0L, 0x90, 60, 100));
+        Assert.Contains(Channel(s), e => e == (0L, 0x91, 62, 100));
+    }
+
+    [Fact]
     public void KeyPressureFollowsTheTracksKeyShift()
     {
         MidiSequence s = Read(new RcpBuilder().Track(0, t => t
