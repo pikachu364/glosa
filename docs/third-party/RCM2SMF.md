@@ -131,6 +131,19 @@ TiMidity++ の既存実装も D1=Parameter / D2=Device としており、upstrea
 
 **CI確認（run `48322915693`）**: Linux の `dotnet build Glosa.slnx -c Release` は警告0・エラー0で成功。続くテストは999件中993件成功・6件失敗。ログを確認し、原因は (a) BankPrg修正後に増えたProgram Changeをテストが `Take(5)` で除外していた期待値の誤り、(b) `Unrolled.Events.Count <= 1` がTrackEndなしの単独ノート／単独イベントトラックを誤って空扱いしていた実装バグ、(c) RCPイベント表で未定義の `0xC4` が未知イベント共通処理でstepを進めていた既存テストとの不整合、と特定した。`0xC4` は時間を進めない明示ケースにし、空トラック判定を「イベント0件、またはTrackEndだけ」に限定し、BankPrgテストの対象件数を6件へ修正した。これらの修正後のCIは次のrunで確認する。\n\n**未実施**: この作業環境から .NET ビルド・テストは実行していない。また、RCP / R36 / G36 / G18 の実ファイルを用いた相互変換比較も未実施。したがって、現時点ではソース変更とテスト追加までを確認済みとし、テスト成功とは扱わない。
 
+## 追加のCI検証記録（2026-12-10）
+
+GitHub Actions run [48324211718](https://github.com/pikachu364/glosa/actions/runs/48324211718) は Windows / macOS / Linux の全環境で Release ビルドが成功した一方、テストは各環境で **999件中996件成功・3件失敗**となった。3環境で同じ失敗が再現しており、環境依存ではない。
+
+ログから、失敗は次のテスト期待値の件数指定ミスと特定した。
+
+1. `ControllersAndProgramsAreSent`: 期待するMIDIイベントは5件だが、`Take(6)` により後続のNote Onまで比較対象に含めていた。比較件数を `Take(5)` に戻した。
+2. `PressureAndProgramsGoToTheTracksChannel`（RCP2.x / RCP3.0）: 期待するイベントは6件だが、`Take(5)` が最後のProgram Changeを除外していた。比較件数を `Take(6)` に修正した。
+
+この失敗は変換処理の不具合ではなく、イベント列の比較範囲を誤ったテスト側の問題と判断した。修正は `tests/Glosa.Tests/RcpConverterTests.cs` のみで、実装コードは変更していない。修正コミット: [e079fe5](https://github.com/pikachu364/glosa/commit/e079fe5c7120ffe3468eb56293df13bd5d9bf41b)。
+
+**再検証待ち**: 上記修正後の GitHub Actions が完了するまではテスト成功と扱わない。ローカルPCでのビルド・テストも未実施。
+
 ## 現時点の結論
 
 upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の回帰テストを維持しながら項目単位で修正する。今回、初期拍子・Key Signature・MusicKey、ExternalCommand / KeyScan のCue Point変換を追加した。残る優先項目は Yamaha D1/D2 の意味の一次資料照合、64KB超のRCP2.xトラック実データ検証、R36/G18の実ファイル検証。
