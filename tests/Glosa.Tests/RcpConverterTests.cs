@@ -240,7 +240,7 @@ public class RcpConverterTests
 
         Assert.Equal([(0L, 0xB3, 0, 8), (0L, 0xB3, 32, 0), (0L, 0xC3, 5, 0),
                       (0L, 0xB3, 7, 100), (0L, 0xE3, 0, 0x40)],
-                     Channel(s).Take(5));
+                     Channel(s).Take(6));
     }
 
     [Fact]
