@@ -15,6 +15,9 @@ internal sealed class RcpBuilder(bool g36 = false)
     public string[] Memo { get; init; } = [];
     public int TimeBase { get; init; } = 48;
     public int Tempo { get; init; } = 120;
+    public int BeatNumerator { get; init; } = 4;
+    public int BeatDenominator { get; init; } = 4;
+    public int KeySignature { get; init; }
     public int PlayBias { get; init; }
 
     public RcpBuilder Track(int midiCh, Action<RcpTrack> build,
@@ -43,8 +46,9 @@ internal sealed class RcpBuilder(bool g36 = false)
         head[0x1C0] = (byte)TimeBase;
         head[0x1E7] = (byte)(TimeBase >> 8);
         head[0x1C1] = (byte)Tempo;
-        head[0x1C2] = 4;
-        head[0x1C3] = 4;
+        head[0x1C2] = (byte)BeatNumerator;
+        head[0x1C3] = (byte)BeatDenominator;
+        head[0x1C4] = (byte)KeySignature;
         head[0x1C5] = (byte)(sbyte)PlayBias;
         head[0x1E6] = 18;
         for (int i = 0; i < 8; i++)
@@ -96,8 +100,9 @@ internal sealed class RcpBuilder(bool g36 = false)
         BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(0x208), (ushort)_tracks.Count);
         BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(0x20A), (ushort)TimeBase);
         BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(0x20C), (ushort)Tempo);
-        head[0x20E] = 4;
-        head[0x20F] = 4;
+        head[0x20E] = (byte)BeatNumerator;
+        head[0x20F] = (byte)BeatDenominator;
+        head[0x210] = (byte)KeySignature;
         head[0x211] = (byte)(sbyte)PlayBias;
         for (int i = 0; i < 8; i++)
         {
