@@ -641,6 +641,21 @@ public class RcpConverterTests
         Assert.Contains(Channel(s), e => e == (0L, 0xA0, 62, 0x30));
     }
 
+    [Theory]
+    [InlineData(false, 0x80, 48)]
+    [InlineData(false, 0xF0, 0)]
+    [InlineData(true, 0x80, 48)]
+    [InlineData(true, 0xF0, 0)]
+    public void UnknownEventsKeepStepOnlyBelowF0(bool g36, int command, int expectedTick)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .Command(command, 48, 0, 0)
+            .Note(60, 0, 24)
+            .End()));
+
+        Assert.Equal([ (long)expectedTick ], NoteOns(s));
+    }
+
     [Fact]
     public void AGlideGoesNoFurtherThanTheSong()
     {
