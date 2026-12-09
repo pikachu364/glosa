@@ -18,6 +18,7 @@ internal sealed class RcpBuilder(bool g36 = false)
     public int BeatNumerator { get; init; } = 4;
     public int BeatDenominator { get; init; } = 4;
     public int KeySignature { get; init; }
+    public int Rcp2TrackCount { get; init; } = 18;
     public int PlayBias { get; init; }
 
     public RcpBuilder Track(int midiCh, Action<RcpTrack> build,
@@ -50,7 +51,7 @@ internal sealed class RcpBuilder(bool g36 = false)
         head[0x1C3] = (byte)BeatDenominator;
         head[0x1C4] = (byte)KeySignature;
         head[0x1C5] = (byte)(sbyte)PlayBias;
-        head[0x1E6] = 18;
+        head[0x1E6] = (byte)Rcp2TrackCount;
         for (int i = 0; i < 8; i++)
         {
             Text("", 24).CopyTo(head, 0x406 + 48 * i);
