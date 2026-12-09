@@ -458,19 +458,21 @@ public class RcpConverterTests
     }
 
     [Fact]
-    public void TheChannelInAnExclusiveIsThePartWithinThePort()
+    public void AChannelInAnExclusiveIsLocalWhenOnlyOnePortIsUsed()
     {
         // Only the second port is used, so the part within it is all its module needs.
         MidiSequence s = Read(new RcpBuilder()
             .UserExclusive(1, 0x43, 0x10, 0x4C, 0x08, 0x82, 0x01, 0x80, 0xF7)
             .Track(21, t => t.Command(0x91, 0, 0x20, 0).Note(60, 48, 24).End()));
 
-        Assert.Equal(new byte[] { 0xF0, 0x43, 0x10, 0x4C, 0x08, 0x05, 0x01, 0x20, 0xF7 },
-                     Assert.Single(SysEx(s)).Data);
+        (long tick, int port, byte[] data) = Assert.Single(SysEx(s));
+        Assert.Equal(0L, tick);
+        Assert.Equal(0, port); // A song using only source Port B is collapsed to one SMF port.
+        Assert.Equal(new byte[] { 0xF0, 0x43, 0x10, 0x4C, 0x08, 0x05, 0x01, 0x20, 0xF7 }, data);
     }
 
     [Fact]
-    public void OnASongSpreadOverPortsTheChannelInAnExclusiveCountsAcrossThem()
+    public void OnASongSpreadOverPortsTheExclusiveChannelIsStillLocal()
     {
         MidiSequence s = Read(new RcpBuilder()
             .UserExclusive(1, 0x43, 0x10, 0x4C, 0x08, 0x82, 0x01, 0x80, 0xF7)
@@ -479,11 +481,11 @@ public class RcpConverterTests
 
         (_, int port, byte[] data) = Assert.Single(SysEx(s));
         Assert.Equal(1, port);
-        Assert.Equal(new byte[] { 0xF0, 0x43, 0x10, 0x4C, 0x08, 0x15, 0x01, 0x20, 0xF7 }, data);
+        Assert.Equal(new byte[] { 0xF0, 0x43, 0x10, 0x4C, 0x08, 0x05, 0x01, 0x20, 0xF7 }, data);
     }
 
     [Fact]
-    public void AChannelChangeToAnotherPortMakesTheExclusiveChannelGlobal()
+    public void AChannelChangeToAnotherPortKeepsTheExclusiveChannelLocal()
     {
         MidiSequence s = Read(new RcpBuilder()
             .UserExclusive(1, 0x43, 0x10, 0x4C, 0x08, 0x82, 0x01, 0x80, 0xF7)
@@ -494,7 +496,7 @@ public class RcpConverterTests
                 .End()));
 
         Assert.Equal(
-            new byte[] { 0xF0, 0x43, 0x10, 0x4C, 0x08, 0x10, 0x01, 0x20, 0xF7 },
+            new byte[] { 0xF0, 0x43, 0x10, 0x4C, 0x08, 0x00, 0x01, 0x20, 0xF7 },
             Assert.Single(SysEx(s)).Data);
     }
 
