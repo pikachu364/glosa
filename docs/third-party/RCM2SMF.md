@@ -39,7 +39,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 | 項目 | Glosa の現状 | upstream の動作 | 評価 |
 |---|---|---|---|
-| Yamaha 0xD1 / 0xD2 | D1=Device、D2=Parameter | D1=Parameter、D2=Device | 解釈が逆。仕様確認後に修正候補。[6053785](https://github.com/shingo45endo/rcm2smf/commit/6053785946) |
+| Yamaha 0xD1 / 0xD2 | D1=Device、D2=Address / Parameter | upstream は 2026-09-27 の commit `6053785` で D1=Parameter、D2=Device に変更 | **未確定・変更保留**。別実装の `RCPFormat.txt` は Glosa と同じ割当を記載する一方、upstream は役割の入れ替えを明示している。一次資料または実ファイルでの照合が必要。根拠は下記「Yamaha D1/D2 の照合記録」を参照。
 | 未知イベントの step 時間 | **修正済み**。0xF0未満は step を維持し、0xF0以上は0 | 0xF0未満はstepを維持、0xF0以上は0 | 2026-12-09 に修正。RCP2.x / RCP3.0双方のテスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0) |
 | BankPrg / BankPrgL | **修正済み**。CC#0 / CC#32 の両方を出し、イベントに含まれない側を0にしてから Program Change | MSB / LSB 両方を出し、未指定側を0 | 2026-12-09 に修正。既存テストの期待値を更新。[upstream](https://github.com/shingo45endo/rcm2smf/commit/6c48eab557) |
 | Key Pressure と移調 | **修正済み**。`gt + keyShift` を適用し、0～127の範囲を検証 | 通常ノートと同様に移調し、範囲外を処理 | 2026-12-09 に修正。回帰テスト追加。[upstream](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd) |
@@ -72,16 +72,28 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 また、Glosa の GlideSteps は upstream の gradSteps と一致。負の tick は `SmfTrack.Added` で0に補正し、ノート開始後のチャンネル変更に対する Note Off の出力先保持も既存実装にある。
 
+## Yamaha D1/D2 の照合記録
+
+現時点では D1 / D2 の割当を変更しない。確認できた資料の記述が食い違っており、upstream の変更コミットだけでは実際の RCP ファイル仕様を確定できないため。
+
+| 根拠 | 記載・動作 | 評価 |
+|---|---|---|
+| [ValleyBell / MidiConverters の RCPFormat.txt](https://github.com/ValleyBell/MidiConverters/blob/master/RCPFormat.txt)（blob SHA: `be56c5f7953e8529ccd583d34c12ba47f6cd4ed8`） | D1 = Yamaha Device Data（p1=Device ID、p2=Model ID）、D2 = Yamaha Address / Parameter（p1=address low、p2=parameter） | Glosa の現行割当と一致する。ただし非公式の解析資料であり、一次資料ではない。 |
+| [upstream commit 6053785](https://github.com/shingo45endo/rcm2smf/commit/6053785946847cd2b1b423fab138b401d3b9b)（2026-09-27） | “Fix the swapped roles of YamDev and YamPara”。D1/D2 の定義を入れ替え、D1=YamPara、D2=YamDev とした | upstream の現行実装はこの割当。ただしコミット差分には根拠資料・実ファイル例が記載されていない。 |
+| Glosa の現行実装・テスト | D1=Device、D2=Parameter。D0 の base address と組み合わせて Yamaha SysEx を生成 | 上記 RCPFormat.txt の記述を実装している。現行テストもこの解釈を前提としている。 |
+
+したがって、upstream の修正をそのまま移植すると、現行 Glosa が処理している D1/D2 の意味が逆転する。反対に、RCPFormat.txt だけを根拠に upstream の修正を誤りと断定することもできない。Recomposer の公式マニュアル・仕様書、または実機／公式ツールで作成された RCP ファイルを照合するまで、コードと既存テストは維持する。
+
 ## 対応方針・次の検証
 
-1. Yamaha D1/D2、未知イベントの時間、Bank Select、Key Pressure の期待 SMF 出力を仕様と照合。
-2. TrackEnd なしのノート終了を検討。同時に RCP2 のトラックサイズ・終端探索を検証。
-3. 初期拍子と MusicKey のメタイベントを内部モデルの変更も含めて検討。
-4. `[ch]`、ポート判定、チャンネルOFF時 SysEx、範囲外データは Glosa の仕様を明文化してから決定。
-5. UserPrg、Cue Point、追加ヘッダー情報は要件が明確になった段階で検討。
-6. RCP / R36 / G36 / G18 の実ファイルを用いてヘッダー識別、トラック境界、イベント数、終端、trailer を比較。
-7. R36 / G18 の専用フィクスチャを追加し、イベント単位の期待 SMF と Glosa 固有機能の回帰テストを整備。
-8. upstream 修正を項目単位で移植し、テストを実行する。
+1. **Yamaha D1/D2**: 公式資料または信頼できる実ファイルを探し、D1/D2それぞれのパラメータ値と生成されるSysExを照合する。根拠が確定するまでは変更しない。
+2. **SysEx `[ch]` と MIDI_CH**: 複数ポート時のチャンネル表現、トラック内の MIDI_CH によるポート変更を確認し、Glosa の既存仕様・テストと比較する。
+3. **RCP2.x トラック境界**: 64KBを超える実ファイルで、16-bitサイズ欄のオーバーフローと終端検出を検証する。
+4. **初期拍子・MusicKey**: ヘッダー拍子と F5 イベントを SMF Time Signature / Key Signature に変換する要否を確認する。
+5. **R36 / G18**: 実ファイルの入手・生成手段を調べ、個別フィクスチャとイベント単位の期待 SMF を追加する。RCP2.x / RCP3.0 のレイアウトテストだけで4形式すべての互換性確認済みとはしない。
+6. **Glosa 固有機能**: ループ・繰り返し小節、無限ループ回数と展開上限、チャンネル変更をまたぐ Note Off、複数ポート、SysEx `[ch]`、不正な7bit値の回帰テストを維持する。
+7. **追加イベント・ヘッダー情報**: UserPrg、Cue Point、SMPTE / Locate、リズム割当等は、用途と仕様が明確になった項目から検討する。
+8. **GitHub Actions**: コード変更を一通り終えた段階で CI を実行し、結果を確認する。ローカル PC でのビルド・テストはその後に行う。
 
 ## 現時点の結論
 
