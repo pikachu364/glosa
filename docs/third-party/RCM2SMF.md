@@ -59,7 +59,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 - **初期拍子**: **修正済み**。RCP2.x / RCP3.0 ヘッダーの拍子を SMF Time Signature に反映。分子が0、または分母が2の累乗でない場合は4/4へフォールバックする。upstream の `bffe394` の修正条件も確認。[upstream](https://github.com/shingo45endo/rcm2smf/commit/bffe394415846d7978afbea92aea3bd58eae5b72)
 - **初期 Key Signature / MusicKey**: **修正済み**。ヘッダーの調性をSMF Key Signatureへ変換し、F5イベントでも調性を更新する。F5は時間を進めない。RCP2.x / RCP3.0双方のテストを追加。
 - **ExternalCommand / KeyScan**: **修正済み**。ExternalCommand の種別プレフィックスと継続データ、KeyScan の既知操作名を SMF Cue Point メタイベントとして conductor track に出力する。RCP2.x / RCP3.0双方の回帰テストを追加。
-- **UserPrg（0xE0）**: upstream に定義があるが Glosa は未対応。単純な Program Change と同一視できるか確認が必要。
+- **UserPrg（0xE0）**: upstream の定義は MCP 専用イベント（`EVENT_MCP.UserPrg`）で、RCP / G36 のイベント表では `-1`（未定義）。Glosa は MCP を受け付けないため、RCP 変換の未対応項目から除外する。MCP 対応を追加する場合に別途検討する。
 - **追加ヘッダー情報**: バスモード、リズム割当、SMPTE offset、Locate、トラック種別、生のブロック情報等。SMF変換や編集・情報保持に必要か未確認。
 
 ## Glosa 側で維持すべき実装
@@ -96,7 +96,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 
 ## 実装・検証記録（2026-12-09）
 
-今回、差分調査と形式資料の照合で必要性を確認した11点を修正・補強した。
+今回、差分調査と形式資料の照合で必要性を確認した11点を修正・補強した。加えて初回CIで見つかった既存回帰テストの不整合を修正した。
 
 1. **BankPrg / BankPrgL**: CC#0 と CC#32 を常に出力し、指定されない側を0に初期化してから Program Change を送る。
 2. **Key Pressure**: ノート番号にトラックの移調量を加算し、MIDIキー範囲外は出力しない。
@@ -127,7 +127,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 - `tests/Glosa.Tests/RcpBuilder.cs`
 - `tests/Glosa.Tests/RcpConverterTests.cs`
 
-**未実施**: この作業環境から .NET ビルド・テストは実行していない。また、RCP / R36 / G36 / G18 の実ファイルを用いた相互変換比較も未実施。したがって、現時点ではソース変更とテスト追加までを確認済みとし、テスト成功とは扱わない。
+**CI確認（run `48322915693`）**: Linux の `dotnet build Glosa.slnx -c Release` は警告0・エラー0で成功。続くテストは999件中993件成功・6件失敗。ログを確認し、原因は (a) BankPrg修正後に増えたProgram Changeをテストが `Take(5)` で除外していた期待値の誤り、(b) `Unrolled.Events.Count <= 1` がTrackEndなしの単独ノート／単独イベントトラックを誤って空扱いしていた実装バグ、(c) RCPイベント表で未定義の `0xC4` が未知イベント共通処理でstepを進めていた既存テストとの不整合、と特定した。`0xC4` は時間を進めない明示ケースにし、空トラック判定を「イベント0件、またはTrackEndだけ」に限定し、BankPrgテストの対象件数を6件へ修正した。これらの修正後のCIは次のrunで確認する。\n\n**未実施**: この作業環境から .NET ビルド・テストは実行していない。また、RCP / R36 / G36 / G18 の実ファイルを用いた相互変換比較も未実施。したがって、現時点ではソース変更とテスト追加までを確認済みとし、テスト成功とは扱わない。
 
 ## 現時点の結論
 
