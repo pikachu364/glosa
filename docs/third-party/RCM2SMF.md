@@ -216,3 +216,18 @@ upstream の差分を一括移植せず、仕様判断と Glosa 固有機能の�
 このため、9段目の `LoopStart` を検出した時点で `InvalidDataException`（既存のループ上限エラー）を送出するよう変更した。RCP2.x / RCP3.0 の双方で、9段ネストを拒否する回帰テストを追加した。
 
 **この変更はコミット時点でCI未実行**。直前のrun [48416637550](https://github.com/pikachu364/glosa/actions/runs/48416637550) の1,001件成功は、このループネスト修正より前のコードに対する結果であり、今回の修正を検証したものではない。
+
+
+## ループネスト修正のCI結果（2026-12-10）
+
+commit [fa8f0fd](https://github.com/pikachu364/glosa/commit/fa8f0fdf8e4b6e619acbe704289c9f173e29d5cb) の GitHub Actions run [48418587315](https://github.com/pikachu364/glosa/actions/runs/48418587315) は Windows / macOS / Linux の全ジョブで成功した。
+
+| 環境 | Release build | テスト | パッケージ検証 |
+|---|---|---:|---|
+| Windows | 成功、警告0・エラー0 | 1,003成功 / 失敗0 / スキップ0 | Windows package 成功 |
+| macOS | 成功、警告0・エラー0 | 1,003成功 / 失敗0 / スキップ0 | macOS package 成功 |
+| Linux | 成功、警告0・エラー0 | 1,003成功 / 失敗0 / スキップ0 | Linux package 成功 |
+
+9段ネストを拒否するテスト（RCP2.x / RCP3.0）を含む1,003テストが、各OSで成功した。Releaseビルドも全環境で警告・エラーともに0件。
+
+**確認範囲の注意**: GitHub Actions上のビルド・テスト・パッケージ検証が成功したことを示す。公式Recomposerで作成された実ファイルとの互換性や、ユーザーPC上での実行確認は含まない。ローカルPCでの検証は未実施。
