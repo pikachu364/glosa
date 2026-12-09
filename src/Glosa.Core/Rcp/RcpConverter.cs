@@ -123,6 +123,8 @@ public static class RcpConverter
                 if (!nextTrack && end + HeaderLength <= b.Length)
                 {
                     int nextSize = BinaryPrimitives.ReadUInt16LittleEndian(b[end..]);
+                    // The next track may itself use the 16/17-bit size extension.
+                    nextSize = (nextSize & ~0x03) | ((nextSize & 0x03) << 16);
                     nextTrack = nextSize >= HeaderLength && nextSize <= b.Length - end &&
                                 b[end + 2] is >= 1 && b[end + 2] <= count;
                 }

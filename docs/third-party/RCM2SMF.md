@@ -83,7 +83,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 | [TiMidity++ 2.14.0 `rcp.c`](https://sources.debian.org/src/timidity/2.14.0-8/timidity/rcp.c)（Debian Sources） | D1を`YamahaPara`、D2を`YamahaDevice`として処理。D1で現在のbase addressとdevice/model IDを使ったSysExを生成し、D2でdevice/model IDを設定 | upstreamとは独立した既存実装もupstreamの割当と一致する。ただしソース実装であり、Recomposer公式仕様書ではない。
 | Glosa の現行実装・テスト | D1=Device、D2=Parameter。D0 の base address と組み合わせて Yamaha SysEx を生成 | 上記 RCPFormat.txt の記述を実装している。現行テストもこの解釈を前提としている。 |
 
-TiMidity++ の既存実装も D1=Parameter / D2=Device としており、upstream の解釈を独立に支持するため、現時点では upstream 側の解釈に根拠が2系統ある。一方、ValleyBell の RCPFormat.txt は逆の割当を明記している。TiMidity++ の実装がどの資料に依拠したかは未確認で、これだけで公式仕様を確定できない。実機／公式ツールで作成されたファイル、またはRecomposer公式マニュアルを確認するまでは、誤った割当へ変更する危険を避け、Glosaの現行コードと既存テストを維持する。
+TiMidity++ 2.14.0 の既存実装も D1=Parameter / D2=Device としており、upstream と同じ解釈を示す。ただし GitHub 上で見つかる複数の TiMidity 系コードは同一ソースの派生・移植である可能性が高く、複数件を独立した証拠として数えることはできない。一方、ValleyBell の RCPFormat.txt は逆の割当を明記している。TiMidity++ の実装がどの資料に依拠したかは未確認で、これだけで公式仕様を確定できない。実機／公式ツールで作成されたファイル、またはRecomposer公式マニュアルを確認するまでは、誤った割当へ変更する危険を避け、Glosaの現行コードと既存テストを維持する。
 
 ## 対応方針・次の検証
 
@@ -142,7 +142,7 @@ GitHub Actions run [48324211718](https://github.com/pikachu364/glosa/actions/run
 
 この失敗は変換処理の不具合ではなく、イベント列の比較範囲を誤ったテスト側の問題と判断した。修正は `tests/Glosa.Tests/RcpConverterTests.cs` のみで、実装コードは変更していない。修正コミット: [e079fe5](https://github.com/pikachu364/glosa/commit/e079fe5c7120ffe3468eb56293df13bd5d9bf41b)。
 
-**再検証待ち**: 上記修正後の GitHub Actions が完了するまではテスト成功と扱わない。ローカルPCでのビルド・テストも未実施。
+**再検証結果**: 修正後の GitHub Actions run [48331333191](https://github.com/pikachu364/glosa/actions/runs/48331333191) は Windows / macOS / Linux の全ジョブで成功。各環境の Release ビルドは警告0・エラー0、テストは **1,000件成功・失敗0・スキップ0**。各OS向けパッケージ検証も成功した。ローカルPCでのビルド・テストは未実施。
 
 ## RCP2.x 拡張トラック長の追加調査（2026-12-10）
 
@@ -155,7 +155,39 @@ Glosa は従来、16-bit値をそのまま長さとして読み取っていた�
 - 64KB超かつTrackEndなしのトラックの後ろに別トラックが続くケースを追加し、宣言サイズから次トラックへ正しく移動することを検証対象にした。
 - 不正なサイズ欄などで宣言サイズを採用できない場合の終端走査フォールバックは維持する。
 
-変更対象: `RcpConverter.cs`、`RcpBuilder.cs`、`RcpConverterTests.cs`。GitHub Actions の結果は未確認であり、テスト成功とはまだ扱わない。
+変更対象: `RcpConverter.cs`、`RcpBuilder.cs`、`RcpConverterTests.cs`。基本の拡張長実装は run [48331333191](https://github.com/pikachu364/glosa/actions/runs/48331333191) で全3 OS・各1,000テスト成功を確認済み。今回さらに「次トラック自身も拡張長を使い、前トラックにTrackEndがない」境界ケースを発見したため、次トラック候補判定でも拡張長を復元する修正と回帰テストを追加する。
+
+## 追加の境界調査・公開サンプル調査（2026-12-10）
+
+### RCP2.x の「次トラックも拡張長」の境界
+
+前回のCI run [48331333191](https://github.com/pikachu364/glosa/actions/runs/48331333191) は Windows / macOS / Linux すべてで成功し、各環境の Release ビルドは警告0・エラー0、テストは1,000件成功・失敗0だった。
+
+その後、境界判定を再確認したところ、現在のトラックの宣言サイズが正しく、次トラックにTrackEndがない場合、次トラック候補の判定で次トラックのサイズ欄を通常の16bit値として読んでいた。次トラック自身が拡張長形式で、raw 16bit値が44-byteヘッダー長未満になると、候補として認識できず、前トラックの終端走査へ誤ってフォールバックする可能性がある。
+
+このため、次トラック候補のサイズ判定でも下位2bitをサイズbit16/17として復元する修正を追加し、次の回帰テストを追加した。
+
+- TrackEndなし・64KB超のトラックの直後に、同じく64KB超・拡張サイズ欄のトラックが続くケース。
+- 2つ目のトラックが独立したチャンネルのノートを出力することを確認する。
+
+**この追加修正はまだCI未実行**。前回の1,000件成功は修正前のコードに対する結果であり、今回の追加修正まで成功したとは扱わない。
+
+### 公開されているテスト用ファイルの調査
+
+GitHub の [ruliciamisaki/rcp2mid-web-public](https://github.com/ruliciamisaki/rcp2mid-web-public) には、次のテスト用バイナリが公開されている。
+
+- RCP2.x: [sample_scale.rcp](https://github.com/ruliciamisaki/rcp2mid-web-public/blob/main/samples/sample_scale.rcp)、[sample_loop.rcp](https://github.com/ruliciamisaki/rcp2mid-web-public/blob/main/samples/sample_loop.rcp)、[sample_mt32.rcp](https://github.com/ruliciamisaki/rcp2mid-web-public/blob/main/samples/sample_mt32.rcp)、[sample_stress.rcp](https://github.com/ruliciamisaki/rcp2mid-web-public/blob/main/samples/sample_stress.rcp)
+- G36: [sample_g36.g36](https://github.com/ruliciamisaki/rcp2mid-web-public/blob/main/samples/sample_g36.g36)
+
+ただし、同リポジトリの README は `samples/` を「生成した合成テストデータ」と説明している。したがって、これらは独立した公開テスト入力として利用候補になるが、Recomposer公式ソフトで作成された実曲ファイルと同等の証拠にはならない。ファイルをGlosaへ取り込む場合はライセンスと再配布条件も先に確認する。
+
+[R36 / G18 のサンプルファイルはこのリポジトリの samples には見当たらない](https://github.com/ruliciamisaki/rcp2mid-web-public/tree/main/samples)。また、別プロジェクト [jmplayer のRCP形式調査](https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/docs/formats/en/rcp.md) も、同プロジェクトの検証データにはR36/G36/G18のサンプルがなかったと記録している。これはそのプロジェクトの調査範囲についての記述であり、世の中にファイルが存在しないことを意味しない。
+
+### Yamaha D1/D2 の証拠評価を更新
+
+TiMidity++ 2.14.0 の `rcp.c` は D1 を Yamaha Parameter、D2 を Yamaha Device として処理する。一方、GitHub 検索で見つかった複数のTiMidity派生リポジトリにも同じコードがあるが、これらは共通のTiMidityソースを引き継いでいる可能性が高い。したがって、同じ解釈の実装が複数リポジトリにあることを、独立した複数の裏付けとは数えない。
+
+現時点では「upstream rcm2smf と TiMidity++ 系実装が D1=Parameter / D2=Device を採用」「ValleyBell の RCPFormat.txt は逆の割当を記載」という資料間の対立が残る。公式マニュアルまたは公式Recomposer由来の実ファイルを確認するまで、GlosaのD1/D2実装は変更しない。
 
 ## 現時点の結論
 

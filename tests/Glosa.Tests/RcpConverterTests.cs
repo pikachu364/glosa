@@ -779,6 +779,26 @@ public class RcpConverterTests
     }
 
     [Fact]
+    public void AnOversizedUnterminatedRcp2TrackDoesNotConsumeAnotherOversizedTrack()
+    {
+        MidiSequence s = Read(new RcpBuilder()
+            .Track(0, t =>
+            {
+                for (int i = 0; i < 16_380; i++) t.Command(0x80, 0, 0, 0);
+                t.Note(60, st: 0, gt: 24);
+            })
+            .Track(1, t =>
+            {
+                // The following track also has an extended size field (< 44 as raw UInt16).
+                for (int i = 0; i < 16_380; i++) t.Command(0x80, 0, 0, 0);
+                t.Note(62, st: 0, gt: 24).End();
+            }));
+
+        Assert.Contains(Channel(s), e => e == (0L, 0x90, 60, 100));
+        Assert.Contains(Channel(s), e => e == (0L, 0x91, 62, 100));
+    }
+
+    [Fact]
     public void KeyPressureFollowsTheTracksKeyShift()
     {
         MidiSequence s = Read(new RcpBuilder().Track(0, t => t
