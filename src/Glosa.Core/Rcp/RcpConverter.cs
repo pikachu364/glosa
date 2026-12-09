@@ -519,7 +519,9 @@ public static class RcpConverter
                             if (on && Seven(gt)) smf.Short(now, 0xD0 | channel, gt);
                             break;
                         case Cmd.KeyPressure:
-                            if (on && Seven(gt, vel)) smf.Short(now, 0xA0 | channel, gt, vel);
+                            int pressureKey = gt + keyShift;
+                            if (on && Seven(gt, vel) && pressureKey is >= 0 and < 128)
+                                smf.Short(now, 0xA0 | channel, pressureKey, vel);
                             break;
                         case Cmd.Program:
                             if (on && Seven(gt)) smf.Short(now, 0xC0 | channel, gt);
@@ -527,7 +529,10 @@ public static class RcpConverter
                         case Cmd.BankProgram or Cmd.BankProgramLsb:
                             if (on && Seven(gt, vel))
                             {
-                                smf.Short(now, 0xB0 | channel, e.Cmd == Cmd.BankProgram ? 0 : 32, vel);
+                                // Each event supplies one half of Bank Select; the other
+                                // half is explicitly reset to zero before the program change.
+                                smf.Short(now, 0xB0 | channel, 0, e.Cmd == Cmd.BankProgram ? vel : 0);
+                                smf.Short(now, 0xB0 | channel, 32, e.Cmd == Cmd.BankProgramLsb ? vel : 0);
                                 smf.Short(now, 0xC0 | channel, gt);
                             }
                             break;
@@ -641,6 +646,17 @@ public static class RcpConverter
 
                 now += st;
             }
+
+            // A truncated track may have no FE/FF event. Finish every note that is
+            // still sounding at the end of its remaining gate, just as TrackEnd does.
+            int tail = 0;
+            for (int note = 0; note < 128; note++)
+            {
+                if (gates[note] < 0) continue;
+                tail = Math.Max(tail, gates[note]);
+                NoteOff(now + gates[note], note);
+            }
+            now += tail;
 
             now = Math.Max(0, now);
             smf.Meta(now, 0x2F, []);
