@@ -50,7 +50,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 | 項目 | Glosa の現状 | upstream との差・判断事項 |
 |---|---|---|
 | SysEx の `[ch]` | 複数ポート時はグローバルチャンネル番号（0～31） | upstream はポート内（0～15）。既存テストとポート仕様を確認。[3b54c73](https://github.com/shingo45endo/rcm2smf/commit/3b54c73ed8) |
-| 複数ポート使用の判定 | **修正済み**。有効なトラックのヘッダーと MIDI_CH イベントを走査して `_spread` を判定 | upstream もヘッダーと展開後の MIDI_CH イベントを `collectPortNos` で収集 | 2026-12-09 に修正。ヘッダーはPort AでもイベントでPort Bへ移るケースの SysEx `[ch]` 回帰テストを追加。
+| 複数ポート使用の判定 | **修正済み**。有効なトラックのヘッダーと MIDI_CH イベントを走査して `_spread` を判定 | upstream もヘッダーと展開後の MIDI_CH イベントを `collectPortNos` で収集 | 2026-12-09 に修正。ヘッダーはPort AでもイベントでPort Bへ移るケースの SysEx `[ch]` 回帰テストを追加。 |
 | チャンネルOFF時の SysEx | `[ch]` を含まないユーザー定義 SysEx は送信可能 | upstream はチャンネルOFF時に抑制。[0a72f0e](https://github.com/shingo45endo/rcm2smf/commit/0a72f0e55731) |
 | 7bit 範囲外データ | 範囲外値を出力しない | upstream は検証・無視・7bitマスクの選択肢。[3b31ccb](https://github.com/shingo45endo/rcm2smf/commit/3b31ccbb4236) |
 
@@ -60,7 +60,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 - **初期 Key Signature / MusicKey**: **修正済み**。ヘッダーの調性をSMF Key Signatureへ変換し、F5イベントでも調性を更新する。F5は時間を進めない。RCP2.x / RCP3.0双方のテストを追加。
 - **ExternalCommand / KeyScan**: **修正済み**。ExternalCommand の種別プレフィックスと継続データ、KeyScan の既知操作名を SMF Cue Point メタイベントとして conductor track に出力する。RCP2.x / RCP3.0双方の回帰テストを追加。
 - **UserPrg（0xE0）**: upstream に定義があるが Glosa は未対応。単純な Program Change と同一視できるか確認が必要。
-- **追加ヘッダー情報**: バスモード、リズム割当、SMPTE offset、Locate、トラック種別、生のブロック情報等。SMF変換に必要か未確認。
+- **追加ヘッダー情報**: バスモード、リズム割当、SMPTE offset、Locate、トラック種別、生のブロック情報等。SMF変換や編集・情報保持に必要か未確認。
 
 ## Glosa 側で維持すべき実装
 
@@ -91,7 +91,7 @@ upstream HEAD `e797097` の主な変更は “Read all the known fields of RCP, 
 3. **RCP2.x トラック境界**: 64KBを超える実ファイルで、16-bitサイズ欄のオーバーフローと終端検出を検証する。
 4. **RCP / R36 / G36 / G18**: 実ファイルの入手・生成手段を調べ、形式ごとの個別フィクスチャとイベント単位の期待 SMF を追加する。RCP2.x / RCP3.0 の合成テストで18/36トラック数を確認したが、実ファイルによる RCP / R36 / G18 / G36 の互換性確認済みとはしない。
 5. **Glosa 固有機能**: ループ・繰り返し小節、無限ループ回数と展開上限、チャンネル変更をまたぐ Note Off、複数ポート、SysEx `[ch]`、不正な7bit値の回帰テストを維持する。
-6. **追加イベント・ヘッダー情報**: UserPrg、Cue Point、SMPTE / Locate、リズム割当等は、用途と仕様が明確になった項目から検討する。
+6. **追加イベント・ヘッダー情報**: UserPrg、SMPTE / Locate、リズム割当等は、用途と仕様が明確になった項目から検討する。
 7. **GitHub Actions**: コード変更を一通り終えた段階で CI を実行し、結果を確認する。ローカル PC でのビルド・テストはその後に行う。
 
 ## 実装・検証記録（2026-12-09）
