@@ -68,6 +68,9 @@ public static class RcpConverter
         public List<byte[]> Memo = [];
         public int TimeBase;
         public int Tempo;
+        public int BeatNumerator;
+        public int BeatDenominator;
+        public int KeySignature;
         public int PlayBias;
         public byte[][] UserExclusive = [];
         public int EventLength;
@@ -84,6 +87,9 @@ public static class RcpConverter
             Title = b[0x20..0x60].ToArray(),
             TimeBase = (b[0x1E7] << 8) | b[0x1C0],
             Tempo = b[0x1C1],
+            BeatNumerator = b[0x1C2],
+            BeatDenominator = b[0x1C3],
+            KeySignature = b[0x1C4],
             PlayBias = (sbyte)b[0x1C5],
             EventLength = EventLength,
         };
@@ -160,6 +166,9 @@ public static class RcpConverter
             Title = b[0x20..0x60].ToArray(),
             TimeBase = BinaryPrimitives.ReadUInt16LittleEndian(b[0x20A..]),
             Tempo = BinaryPrimitives.ReadUInt16LittleEndian(b[0x20C..]),
+            BeatNumerator = b[0x20E],
+            BeatDenominator = b[0x20F],
+            KeySignature = b[0x210],
             PlayBias = (sbyte)b[0x211],
             EventLength = EventLength,
         };
@@ -416,6 +425,14 @@ public static class RcpConverter
             }
             conductor.Tempo(0, tempo);
 
+            int numerator = song.BeatNumerator > 0 ? song.BeatNumerator : 4;
+            int denominator = IsPowerOfTwo(song.BeatDenominator) ? song.BeatDenominator : 4;
+            int denominatorPower = 0;
+            for (int d = denominator; d > 1; d >>= 1) denominatorPower++;
+            conductor.Meta(0, 0x58, [(byte)numerator, (byte)denominatorPower, 24, 8]);
+            if (ValidKeySignature(song.KeySignature))
+                conductor.Meta(0, 0x59, KeySignatureData(song.KeySignature));
+
             var bodies = new List<byte[]>(song.Tracks.Count + 1);
             var unrolled = new Unrolled();
             var smf = new SmfTrack();
@@ -623,7 +640,12 @@ public static class RcpConverter
                             st = 0;
                             break;
 
-                        case Cmd.MusicKey or Cmd.MeasureEnd:
+                        case Cmd.MusicKey:
+                            if (ValidKeySignature(e.St))
+                                smf.Meta(now, 0x59, KeySignatureData(e.St));
+                            st = 0;
+                            break;
+                        case Cmd.MeasureEnd:
                             st = 0;
                             break;
 
@@ -805,6 +827,20 @@ public static class RcpConverter
             case 0xCF: smf.SysEx(tick, [0xF0, 0x43, y, 0x1A, g, v, 0xF7]); break;                       // TX802 PCED
             case Cmd.Mks7: smf.SysEx(tick, [0xF0, 0x41, 0x32, c, g, v, 0xF7]); break;
         }
+    }
+
+    private static bool IsPowerOfTwo(int value)
+        => value > 0 && (value & (value - 1)) == 0;
+
+    private static bool ValidKeySignature(int value)
+        => value is >= 0 and <= 0x1F;
+
+    private static byte[] KeySignatureData(int value)
+    {
+        int key = value & 0x0F;
+        int sharpsFlats = key < 8 ? key : 8 - key;
+        int minor = (value & 0x10) != 0 ? 1 : 0;
+        return [(byte)(sbyte)sharpsFlats, (byte)minor];
     }
 
     private static bool Seven(params ReadOnlySpan<int> values)
