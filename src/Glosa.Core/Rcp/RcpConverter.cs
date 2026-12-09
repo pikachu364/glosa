@@ -108,20 +108,25 @@ public static class RcpConverter
             if (b[at..].StartsWith("RCFW"u8)) break;
 
             int size = BinaryPrimitives.ReadUInt16LittleEndian(b[at..]);
-            if (size < HeaderLength || at + size > b.Length) break;
 
-            // A track longer than 64 KB overflows the size field. Its end mark is trusted
-            // instead when the size does not land on one. A valid next-track boundary (or
-            // end of file) is also authoritative: tracks need not contain an FE/FF event.
-            int end = at + size;
-            bool nextTrack = end == b.Length || b[end..].StartsWith("RCFW"u8);
-            if (!nextTrack && end + HeaderLength <= b.Length)
+            // A track longer than 64 KB wraps its 16-bit size field. If the declared
+            // size is impossible, or does not land on an end mark / next-track boundary,
+            // find the actual end mark instead.
+            bool usableSize = size >= HeaderLength && size <= b.Length - at;
+            int end = usableSize ? at + size : at + HeaderLength;
+            bool nextTrack = false;
+            if (usableSize)
             {
-                int nextSize = BinaryPrimitives.ReadUInt16LittleEndian(b[end..]);
-                nextTrack = nextSize >= HeaderLength && nextSize <= b.Length - end &&
-                            b[end + 2] is >= 1 && b[end + 2] <= count;
+                nextTrack = end == b.Length || b[end..].StartsWith("RCFW"u8);
+                if (!nextTrack && end + HeaderLength <= b.Length)
+                {
+                    int nextSize = BinaryPrimitives.ReadUInt16LittleEndian(b[end..]);
+                    nextTrack = nextSize >= HeaderLength && nextSize <= b.Length - end &&
+                                b[end + 2] is >= 1 && b[end + 2] <= count;
+                }
+                usableSize = b[end - EventLength] is 0xFE or 0xFF || nextTrack;
             }
-            if (b[end - EventLength] is not (0xFE or 0xFF) && !nextTrack)
+            if (!usableSize)
             {
                 end = at + HeaderLength;
                 while (end + EventLength <= b.Length)
