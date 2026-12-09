@@ -459,8 +459,10 @@ public static class RcpConverter
             {
                 Unroll(file, track.Events, song.EventLength, endless, ref steps, unrolled);
 
-                // A muted track, and one holding nothing but its end mark, stay out.
-                if ((track.Mode & 0x01) != 0 || unrolled.Events.Count <= 1) continue;
+                // A muted track, and an empty track (or one holding only its end mark),
+                // stay out. A single note or command without an explicit TrackEnd is valid.
+                if ((track.Mode & 0x01) != 0 || unrolled.Events.Count == 0 ||
+                    (unrolled.Events.Count == 1 && unrolled.Events[0].Cmd == Cmd.TrackEnd)) continue;
 
                 smf.Clear();
                 Convert(track, unrolled, smf, conductor);
@@ -690,6 +692,9 @@ public static class RcpConverter
                         case Cmd.KeyScan:
                             conductor.Meta(now, 0x07,
                                 System.Text.Encoding.ASCII.GetBytes($"KeyScan: {KeyScanLabel(e.Gt)}"));
+                            break;
+                        case 0xC4: // Recomposer command slot; undefined and takes no time.
+                            st = 0;
                             break;
 
                         default:
