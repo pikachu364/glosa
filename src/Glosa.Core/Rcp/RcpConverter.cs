@@ -105,9 +105,17 @@ public static class RcpConverter
             if (size < HeaderLength || at + size > b.Length) break;
 
             // A track longer than 64 KB overflows the size field. Its end mark is trusted
-            // instead when the size does not land on one.
+            // instead when the size does not land on one. A valid next-track boundary (or
+            // end of file) is also authoritative: tracks need not contain an FE/FF event.
             int end = at + size;
-            if (b[end - EventLength] is not (0xFE or 0xFF))
+            bool nextTrack = end == b.Length || b[end..].StartsWith("RCFW"u8);
+            if (!nextTrack && end + HeaderLength <= b.Length)
+            {
+                int nextSize = BinaryPrimitives.ReadUInt16LittleEndian(b[end..]);
+                nextTrack = nextSize >= HeaderLength && nextSize <= b.Length - end &&
+                            b[end + 2] is >= 1 && b[end + 2] <= count;
+            }
+            if (b[end - EventLength] is not (0xFE or 0xFF) && !nextTrack)
             {
                 end = at + HeaderLength;
                 while (end + EventLength <= b.Length)
