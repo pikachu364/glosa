@@ -59,7 +59,7 @@ CI #80 は build / test を実行したが、RID 別 publish artifact は生成�
 
 手動実行専用の `.github/workflows/audit-publish.yml` が追加されている。対象 RID は Windows（win-x64 / win-arm64）、macOS（osx-arm64 / osx-x64）、Linux（linux-x64 / linux-arm64）。artifact は OS ごとに保存し、7日後に削除する。リリース公開は行わない。ワークフロー追加時点では未実行であり、6 RID の publish 成功は未確認。
 
-[A​udit Publish workflow](https://github.com/pikachu364/glosa/actions/workflows/audit-publish.yml)
+[Audit Publish workflow](https://github.com/pikachu364/glosa/actions/workflows/audit-publish.yml)
 
 ## 2026-12-04 の確認
 
