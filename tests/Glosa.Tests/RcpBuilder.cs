@@ -79,7 +79,9 @@ internal sealed class RcpBuilder(bool g36 = false)
             }
 
             var header = new byte[44];
-            BinaryPrimitives.WriteUInt16LittleEndian(header, (ushort)(44 + body.Count));
+            int size = 44 + body.Count;
+            int encodedSize = (size & ~0x03) | ((size >> 16) & 0x03);
+            BinaryPrimitives.WriteUInt16LittleEndian(header, (ushort)encodedSize);
             header[2] = (byte)(_tracks.IndexOf(t) + 1);
             header[4] = (byte)(sbyte)t.Ch;
             header[5] = (byte)t.Key;
