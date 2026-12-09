@@ -243,3 +243,24 @@ commit [fa8f0fd](https://github.com/pikachu364/glosa/commit/fa8f0fdf8e4b6e619acb
 ## ループ上限ガードの最終反映確認（2026-12-10）
 
 直近の正常系ネストテスト追加後のブランチ内容を再点検した際、ループ上限超過時に例外を送出する実装ガードがブランチ先端に含まれていないことを検出したため、ガードを再適用した。上限内のネスト正常系テストと上限超過拒否テストの双方を、同一の最新コミットでCI検証する。
+
+
+## ループネスト修正の再適用と最終CI結果（2026-12-10）
+
+正常系ネストテスト追加時のコミット [48f5bcf](https://github.com/pikachu364/glosa/commit/48f5bcf824971bc327c9e225417510a7c442b1a8) では、Git tree作成時に古いベースツリーを指定したため、ソース側のループ上限ガードがブランチから抜けていた。これをブランチ先端の再確認で検出した。
+
+中間CI run [48422543785](https://github.com/pikachu364/glosa/actions/runs/48422543785) では、Linuxのテストで LoopNestingPastTheSupportedDepthIsRefused のRCP2.x / RCP3.0 2ケースが「例外が送出されなかった」として失敗した。これはガードが欠落していたコミットに対する結果であり、製品コードのガードを再適用する前の検証失敗である。Windows / macOSジョブは後続の修正pushによりキャンセルされた。
+
+ブランチ先端のツリーを基にガードを再適用し、正常系 NestedLoopsExpandIndependently と異常系 LoopNestingPastTheSupportedDepthIsRefused の双方がソース・テストに存在することを再取得して確認した。修正コミットは [4ad8d2b](https://github.com/pikachu364/glosa/commit/4ad8d2b1d044aef61b049ea4567eb83f54ce59e5)。
+
+この修正コミットに対する GitHub Actions run [48422755648](https://github.com/pikachu364/glosa/actions/runs/48422755648) は Windows / macOS / Linux の全ジョブで成功した。
+
+| 環境 | Release build | テスト | パッケージ検証 |
+|---|---|---:|---|
+| Windows | 成功、警告0・エラー0 | 1,005成功 / 失敗0 / スキップ0 | Windows package 成功 |
+| macOS | 成功 | 1,005成功 / 失敗0 / スキップ0 | macOS package 成功 |
+| Linux | 成功、警告0・エラー0 | 1,005成功 / 失敗0 / スキップ0 | Linux package 成功 |
+
+Windows / Linuxのログではビルド警告0・エラー0とテスト1,005件成功を確認。macOSはジョブ全体・Release build・テスト・パッケージ検証の各ステップが成功していることをActionsのジョブ結果で確認した（ログ取得APIはログBlobの404を返したため、macOSの個別ログ本文は取得できていない）。
+
+**確認範囲の注意**: この結果はGitHub Actions上の3 OSでのReleaseビルド・自動テスト・パッケージ検証の成功を示す。公式Recomposer由来の実ファイルとの互換性検証、およびユーザーPC上のビルド・実行確認は含まない。ローカルPCでの検証は引き続き未実施。
