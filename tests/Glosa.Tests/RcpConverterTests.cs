@@ -751,10 +751,26 @@ public class RcpConverterTests
         MidiSequence s = Read(new RcpBuilder()
             .Track(0, t =>
             {
-                // 16,380 four-byte events plus a note and TrackEnd make the
-                // declared 16-bit block size wrap below the 44-byte header length.
+                // 16,380 four-byte events plus a note and TrackEnd make a
+                // 0x10024-byte block; the low two size-field bits carry its high bits.
                 for (int i = 0; i < 16_380; i++) t.Command(0x80, 0, 0, 0);
                 t.Note(60, st: 0, gt: 24).End();
+            })
+            .Track(1, t => t.Note(62, st: 0, gt: 24).End()));
+
+        Assert.Contains(Channel(s), e => e == (0L, 0x90, 60, 100));
+        Assert.Contains(Channel(s), e => e == (0L, 0x91, 62, 100));
+    }
+
+    [Fact]
+    public void AnOversizedUnterminatedRcp2TrackDoesNotConsumeTheFollowingTrack()
+    {
+        MidiSequence s = Read(new RcpBuilder()
+            .Track(0, t =>
+            {
+                // 16,380 filler events plus one note exceed 64 KB without a TrackEnd.
+                for (int i = 0; i < 16_380; i++) t.Command(0x80, 0, 0, 0);
+                t.Note(60, st: 0, gt: 24);
             })
             .Track(1, t => t.Note(62, st: 0, gt: 24).End()));
 
