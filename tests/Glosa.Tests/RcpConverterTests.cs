@@ -355,11 +355,13 @@ public class RcpConverterTests
         Assert.False(RcpConverter.IsRecomposer("MThd"u8));
     }
 
-    [Fact]
-    public void RunawayDataIsRefused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RunawayDataIsRefused(bool g36)
     {
         // Loops of 255 nested six deep: far more than any song.
-        MidiSequence Build() => Read(new RcpBuilder().Track(0, t =>
+        MidiSequence Build() => Read(new RcpBuilder(g36).Track(0, t =>
         {
             for (int i = 0; i < 6; i++) t.LoopStart();
             t.Note(60, 1, 1);
@@ -402,8 +404,10 @@ public class RcpConverterTests
         Assert.Equal(4, NoteOns(s).Length);
     }
 
-    [Fact]
-    public void TheLimitIsForTheWholeSong()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLimitIsForTheWholeSong(bool g36)
     {
         static void Loops(RcpTrack t)
         {
@@ -413,8 +417,8 @@ public class RcpConverterTests
             t.End();
         }
 
-        var one = new RcpBuilder().Track(0, Loops);
-        var many = new RcpBuilder();
+        var one = new RcpBuilder(g36).Track(0, Loops);
+        var many = new RcpBuilder(g36);
         for (int i = 0; i < 20; i++) many.Track(i % 16, Loops);
 
         Assert.Equal(255 * 255, NoteOns(Read(one)).Length);
