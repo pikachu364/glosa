@@ -251,7 +251,7 @@ public class RcpConverterTests
             .LoopEnd(2)
             .End()));
 
-        Assert.Equal([0L, 48, 96, 144], NoteOns(s));
+        Assert.Equal([0L, 48, 96, 144, 192], NoteOns(s));
     }
 
     [Fact]
