@@ -285,3 +285,16 @@ GitHub Actions run [48426825194](https://github.com/pikachu364/glosa/actions/run
 **CI結果**: GitHub Actions run [48428517603](https://github.com/pikachu364/glosa/actions/runs/48428517603) は Windows / macOS / Linux の全ジョブで成功した。各環境のReleaseビルドは警告0・エラー0、テストは **1,011件成功・失敗0・スキップ0**。各OS向けリリースパッケージ検証も成功した。
 
 **確認範囲の注意**: この結果はGitHub Actions上の3 OSでのReleaseビルド・自動テスト・パッケージ検証の成功を示す。公式Recomposer由来の実ファイルとの互換性検証、およびユーザーPC上のビルド・実行確認は含まない。ローカルPCでの検証は引き続き未実施。
+
+
+## RCP3.0 不正トラックサイズの挙動照合（2026-12-10）
+
+`ReadRcp3` はトラックサイズがヘッダー長（46 bytes）未満、またはファイル終端を超える場合、その位置でトラック読み取りを打ち切り、既に読み取ったトラックを保持して返す。例外送出や後続位置の再探索は行わない。
+
+upstream の `rcm_converter.js` にある `parseG36` も、同じ条件で警告を出してトラックループを `break` する実装だった。したがって現状のGlosa実装はupstreamの動作と一致しており、仕様差分としての修正は行わない。
+
+**注意点**: この動作は破損・切り詰められたG36ファイルを部分的に読み取る互換挙動であり、ファイル全体の整合性を保証するものではない。現時点では不正サイズを含むRCP3.0専用の回帰テストは追加していない。将来、厳格な入力検証へ変更する場合は、upstream互換性とのトレードオフを明示して判断する。
+
+## 記録更新コミットのCI結果（2026-12-10）
+
+記録更新コミット [6517d6d](https://github.com/pikachu364/glosa/commit/6517d6d8990760f411b9732385e51d0acde95f92) の GitHub Actions run [48445341255](https://github.com/pikachu364/glosa/actions/runs/48445341255) は Windows / macOS / Linux の全ジョブで成功した。各環境でReleaseビルドは警告0・エラー0、テストは **1,011件成功・失敗0・スキップ0**。各OS向けリリースパッケージ検証も成功。
