@@ -384,3 +384,19 @@ GitHub Actions [CI #310](https://github.com/pikachu364/glosa/actions/runs/484524
 全OSでネストループ＋小節リピートのテストを含む1,019件が成功した。CI #310でmacOSのみ発生した時間計測テストの失敗も、#311では再発していない。
 
 **確認範囲の注意**: GitHub Actions上の3 OSでReleaseビルド・自動テスト・各OS向けパッケージ検証が成功したことを示す。公式Recomposer由来の全実ファイルとの互換性を網羅したものではない。
+
+
+## Yamaha D1/D2 の追加照合（2026-12-10）
+
+ValleyBell / MidiConverters の `RCPFormat.txt` 全文と、同リポジトリの `rcp2mid.c` の該当実装を照合した。両者は次の解釈で一致している。
+
+- `D0`: Yamaha Base Address。p1/p2 をアドレス上位・中位バイトとして保持。
+- `D1`: Yamaha Device Data。p1=Device ID、p2=Model ID。
+- `D2`: Yamaha Address / Parameter。p1=アドレス下位バイト、p2=パラメータ値。
+- `D2` の処理時に `F0 43 yDev yMod yaH yaM yaL yPar F7` を生成する。
+
+`rcp2mid.c` の実装でも D1 の2値を出力バッファ先頭側へ、D2 の2値を末尾側へ格納してからSysExを生成しており、RCPFormat.txt の説明と一致する。ただし、これは同一プロジェクト内の仕様説明と実装の整合確認であり、独立した一次資料が2つ存在するという意味ではない。
+
+一方、TiMidity++ 2.14.0 と upstream `rcm2smf` の現行解釈は D1=Yamaha Parameter / D2=Yamaha Device。upstream の commit `6053785946847cd2b1b423fab138b401d3b9b` は “Fix the swapped roles of YamDev and YamPara” として定義を入れ替えている。公開検索では、この入れ替えを裏付けるRecomposer公式マニュアル、Come On Musicの一次資料、または公式ソフト由来と確認できるRCP実ファイルは見つけられなかった。なお、検索で見つかったTiMidity派生コードは共通祖先からの移植と考えられ、独立した証拠として重複計上しない。
+
+**現時点の判断**: ValleyBell の仕様記述と同プロジェクトの変換コードは D1=Device / D2=Address-Parameter で一致するが、TiMidity++ と upstream は逆であり、一次資料による決着には至っていない。誤った解釈へ変更するリスクを避けるため、Glosa の現行 D1/D2 実装とテストは維持する。今後の決着には、公式マニュアルまたは公式Recomposerで作成された既知の値を含む実ファイルと、その変換結果の照合が必要。
