@@ -271,3 +271,17 @@ Windows / Linuxのログではビルド警告0・エラー0とテスト1,005件�
 `ARepeatedMeasureCanBeRepeatedByALoop` を追加。小節リピート（SameMeasure）をループ本体に置き、ループ回数に応じて同じ小節が再展開されることをRCP2.x / RCP3.0の両形式で検証する。追加コミット [11c91e6](https://github.com/pikachu364/glosa/commit/11c91e62684da33c44bfafd2c05be19087575077)。
 
 GitHub Actions run [48426825194](https://github.com/pikachu364/glosa/actions/runs/48426825194) は Windows / macOS / Linux の全ジョブで成功。各環境でReleaseビルドは警告0・エラー0、テストは1,007成功 / 失敗0 / スキップ0。各OS固有のリリースパッケージ検証も成功。
+
+
+## SameMeasure の不正参照検証（2026-12-10）
+
+小節リピート（SameMeasure）の参照先検証を追加した。次の異常入力をRCP2.x / RCP3.0の両形式で拒否する回帰テストを追加。
+
+- **範囲外参照**: イベント列の範囲外を指す SameMeasure の参照先を `InvalidDataException` で拒否する（`ARepeatedMeasureWithAnOutOfRangeTargetIsRefused`）。
+- **自己参照**: SameMeasure 自身を参照する循環を `InvalidDataException` で拒否する（`ARepeatedMeasureThatPointsToItselfIsRefused`）。
+
+変更コミット: [0be3155](https://github.com/pikachu364/glosa/commit/0be3155)。
+
+**CI結果**: GitHub Actions run [48428517603](https://github.com/pikachu364/glosa/actions/runs/48428517603) は Windows / macOS / Linux の全ジョブで成功した。各環境のReleaseビルドは警告0・エラー0、テストは **1,011件成功・失敗0・スキップ0**。各OS向けリリースパッケージ検証も成功した。
+
+**確認範囲の注意**: この結果はGitHub Actions上の3 OSでのReleaseビルド・自動テスト・パッケージ検証の成功を示す。公式Recomposer由来の実ファイルとの互換性検証、およびユーザーPC上のビルド・実行確認は含まない。ローカルPCでの検証は引き続き未実施。
