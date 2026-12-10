@@ -239,6 +239,21 @@ public class RcpConverterTests
         Assert.Equal([0L, 48, 96, 144], NoteOns(s));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedMeasureInsideNestedLoopsIsExpandedIndependently(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .Note(60, 48, 24).MeasureEnd()
+            .LoopStart()
+                .LoopStart().SameMeasure(0).LoopEnd(2)
+            .LoopEnd(2)
+            .End()));
+
+        Assert.Equal([0L, 48, 96, 144], NoteOns(s));
+    }
+
     [Fact]
     public void ChannelsPast16GoToTheSecondPort()
     {
