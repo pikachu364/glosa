@@ -353,3 +353,34 @@ GitHub Actions **CI #308**（run [48451505977](https://github.com/pikachu364/glo
 各OSのジョブログでReleaseビルドの警告0・エラー0、およびテスト **1,017件成功・失敗0・スキップ0** を確認した。対象OS向けリリースパッケージの検証も成功。
 
 **確認範囲の注意**: CI上の3 OSでのReleaseビルド・自動テスト・パッケージ検証の成功を示す。公式Recomposer由来の全実ファイルとの互換性を網羅したものではない。
+
+
+## ネストループと小節リピートの組み合わせ・CI #310/#311（2026-12-10）
+
+`ARepeatedMeasureInsideNestedLoopsIsExpandedIndependently` を追加し、小節リピート（SameMeasure）を含む内側ループを外側ループが繰り返すケースを RCP2.x / RCP3.0 の双方で検証した。
+
+### CI #310 の失敗と原因
+
+GitHub Actions [CI #310](https://github.com/pikachu364/glosa/actions/runs/48452424173) は Windows / macOS / Linux の全ジョブで失敗した。Releaseビルドは全OSで成功し、テスト段階で失敗していた。
+
+- 全OS共通: `ARepeatedMeasureInsideNestedLoopsIsExpandedIndependently` の2ケース（RCP2.x / RCP3.0）で、期待値を4ノート `[0, 48, 96, 144]` としていたが、実際の展開結果は5ノート `[0, 48, 96, 144, 192]` だった。
+- Windows / Linux: 1,017成功・2失敗・0スキップ。
+- macOS: 上記2ケースに加え、`TheRateCapCoversChannelMessagesAndGivesEachPortItsOwnCable` も失敗。ログ上の測定値は「two ports took 45 ms against 58 on one」。この追加失敗は時間計測に依存する既存テストで発生したもので、実装不具合と断定できる根拠はない。
+
+調査の結果、今回のネストループの実際の展開結果は5ノートであり、テスト側の期待値が誤っていると判断した。変換実装は変更せず、期待値を `[0, 48, 96, 144, 192]` に修正した。
+
+修正コミット: [b1d027c](https://github.com/pikachu364/glosa/commit/b1d027c02c21633014dcf0175eedb5b44b717cd6)。
+
+### CI #311 の再検証結果
+
+修正コミットに対する GitHub Actions [CI #311](https://github.com/pikachu364/glosa/actions/runs/48453666920) は Windows / macOS / Linux の全ジョブで成功した。
+
+| 環境 | Release build | テスト | OS別パッケージ検証 |
+|---|---|---:|---|
+| Windows | 成功、警告0・エラー0 | 1,019成功 / 失敗0 / スキップ0 | 成功 |
+| macOS | 成功、警告0・エラー0 | 1,019成功 / 失敗0 / スキップ0 | 成功 |
+| Linux | 成功、警告0・エラー0 | 1,019成功 / 失敗0 / スキップ0 | 成功 |
+
+全OSでネストループ＋小節リピートのテストを含む1,019件が成功した。CI #310でmacOSのみ発生した時間計測テストの失敗も、#311では再発していない。
+
+**確認範囲の注意**: GitHub Actions上の3 OSでReleaseビルド・自動テスト・各OS向けパッケージ検証が成功したことを示す。公式Recomposer由来の全実ファイルとの互換性を網羅したものではない。
