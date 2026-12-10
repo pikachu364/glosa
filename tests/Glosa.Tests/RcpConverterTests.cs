@@ -407,6 +407,34 @@ public class RcpConverterTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ALoopEndWithoutAStartIsIgnored(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .Note(60, 24, 12)
+            .LoopEnd(3)
+            .Note(62, 24, 12)
+            .End()));
+
+        Assert.Equal([0L, 24], NoteOns(s));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnclosedLoopStopsAtTrackEnd(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .Note(60, 24, 12)
+            .LoopStart()
+            .Note(62, 24, 12)
+            .End()));
+
+        Assert.Equal([0L, 24], NoteOns(s));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void TheLimitIsForTheWholeSong(bool g36)
     {
         static void Loops(RcpTrack t)
