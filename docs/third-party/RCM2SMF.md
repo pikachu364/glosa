@@ -331,3 +331,25 @@ GitHub Actions run [48445836835](https://github.com/pikachu364/glosa/actions/run
 各ジョブログでテスト結果 Failed: 0, Passed: 1013, Skipped: 0 を確認した。Release build、テスト、対象OSのパッケージ検証ステップもすべて成功。
 
 このrunは、ローカル検証で報告された1,013件合格と同じ件数であり、GitHub Actionsの3 OSすべてでも同数のテストが成功した。ただし、ローカル実行とCIのソースコミットが完全に同一であることは別途確認事項として扱う。
+
+
+## 不整合ループ終端の回帰テストとCI #308（2026-12-10）
+
+upstream の `rcm_converter.js` と Glosa の `RcpConverter.cs` の挙動照合に基づき、ループ構造が不完全な入力に対する互換動作を回帰テストで固定した。
+
+- **対応する LoopStart がない LoopEnd**: その LoopEnd を無視して後続イベントの読み取りを続ける（`ALoopEndWithoutAStartIsIgnored`）。
+- **TrackEnd までに LoopEnd がないループ**: 開いているループを展開し直さず、TrackEnd でトラック処理を終了する（`AnUnclosedLoopStopsAtTrackEnd`）。
+
+両テストを RCP2.x / RCP3.0 の双方で実行するため、追加分は合計4ケース。これらはupstreamの警告付きスキップ／終了動作に対応し、異常なループ構造を別のループとして誤展開しないことを確認する。
+
+GitHub Actions **CI #308**（run [48451505977](https://github.com/pikachu364/glosa/actions/runs/48451505977)、commit [4d2a81a](https://github.com/pikachu364/glosa/commit/4d2a81aeabd00fa922a9f5798be25a3fe0f66dcd)）は Windows / macOS / Linux の全ジョブで成功した。
+
+| 環境 | Release build | テスト | OS別パッケージ検証 |
+|---|---|---:|---|
+| Windows | 成功、警告0・エラー0 | 1,017成功 / 失敗0 / スキップ0 | 成功 |
+| macOS | 成功、警告0・エラー0 | 1,017成功 / 失敗0 / スキップ0 | 成功 |
+| Linux | 成功、警告0・エラー0 | 1,017成功 / 失敗0 / スキップ0 | 成功 |
+
+各OSのジョブログでReleaseビルドの警告0・エラー0、およびテスト **1,017件成功・失敗0・スキップ0** を確認した。対象OS向けリリースパッケージの検証も成功。
+
+**確認範囲の注意**: CI上の3 OSでのReleaseビルド・自動テスト・パッケージ検証の成功を示す。公式Recomposer由来の全実ファイルとの互換性を網羅したものではない。
