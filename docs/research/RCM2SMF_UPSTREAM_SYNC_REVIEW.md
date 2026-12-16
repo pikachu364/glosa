@@ -1305,3 +1305,96 @@ upstream parseMcp内にはMCP固有のKey番号（C-B major 0-11、Am-G#m 12-23�
 - Glosa src/Glosa.Core/Rcp/RcpConverter.cs — ReadRcp2、ReadRcp3、Track.KeyShift、Writerのノート移調
 - Glosa tests/Glosa.Tests/RcpBuilder.cs — RCP2/G36 Track KeyShift header offsets
 - Glosa tests/Glosa.Tests/RcpConverterTests.cs — KeyShiftAndPlayBiasMoveNotesButNotARhythmTrack
+
+
+## 24. Time Signature の境界値・不正値とフォールバック（2026-12-17）
+
+### 24.1 Header 読み取り位置と幅
+
+upstream parseRcp / parseG36:
+- RCP2: beatN = offset 0x1C2、beatD = offset 0x1C3。各UInt8。
+- G36: beatN = offset 0x20E、beatD = offset 0x20F。各UInt8。
+
+従って入力可能なraw値は各0..255。両形式で値幅・解釈は同じ。
+
+### 24.2 初期Time Signature採用条件
+
+upstream convertRcmToSeqの初期値は常に4/4。次の条件をすべて満たすときだけheader値を採用する。
+
+1. beatN > 0
+2. beatD > 0
+3. beatDが2の累乗（bit判定: (beatD & (beatD - 1)) === 0）
+
+条件を満たさない場合、分子・分母の両方を4/4へフォールバックする。片方だけ有効値として採用する動作ではない。
+
+byte範囲内で採用される分母は1, 2, 4, 8, 16, 32, 64, 128。分子は1..255。分母1も実装上は有効（2の0乗）である。分母256はbyteに格納できない。
+
+### 24.3 境界値の判定表（upstream sourceからの静的導出）
+
+| beatN | beatD | 初期拍子 | 理由 |
+|---:|---:|---|---|
+| 0 | 4 | 4/4 | 分子0 |
+| 4 | 0 | 4/4 | 分母0 |
+| 0 | 0 | 4/4 | 両方0 |
+| 1 | 1 | 1/1 | 分母1は2の累乗 |
+| 3 | 2 | 3/2 | 有効 |
+| 4 | 4 | 4/4 | 有効・既定値 |
+| 6 | 8 | 6/8 | 有効 |
+| 7 | 16 | 7/16 | 有効 |
+| 255 | 128 | 255/128 | byte最大分子・最大有効分母 |
+| 4 | 3 | 4/4 | 分母3は2の累乗でない |
+| 4 | 6 | 4/4 | 分母6は2の累乗でない |
+| 4 | 127 | 4/4 | 分母127は2の累乗でない |
+| 4 | 255 | 4/4 | 分母255は2の累乗でない |
+
+採用値はmakeMetaTimeSignature(numer, denom)へ渡され、SMF bytesは:
+- FF 58 04
+- numerator
+- log2(denominator)
+- 18
+- 08
+
+例えば:
+- 1/1 → `00 FF 58 04 01 00 18 08`
+- 3/2 → `00 FF 58 04 03 01 18 08`
+- 6/8 → `00 FF 58 04 06 03 18 08`
+- 255/128 → `00 FF 58 04 FF 07 18 08`
+- 無効値（例: 4/3）→ 4/4の `00 FF 58 04 04 02 18 08`
+
+### 24.4 makeMetaTimeSignature側の検査
+
+upstream helperはnumerが整数、denomが整数かつ2の累乗であることをconsole.assertで確認し、denomのlog2をSMFのdd byteへ格納する。ここではnumer > 0やnumer <= 255を別途検証しない。ただし通常のHeader経由では値がUInt8であり、上流の初期拍子採用条件でnumer > 0が保証される。
+
+このため、Header経由の通常値はSMFの1 byte numeratorに収まる。helperを他の内部経路から直接呼ぶケースは別だが、関数はconvertRcmToSeq内のローカル関数であり外部APIではない。
+
+### 24.5 Glosaとの比較
+
+Glosa ReadRcp2 / ReadRcp3はTempoだけをSongへ保持し、beatN/beatDを読み取らない。Songにも拍子情報のフィールドがなく、Writerは初期Time Signature meta eventを生成しない。
+
+従って:
+- upstream: 有効なHeader拍子ならその値、不正・ゼロ値なら4/4をtick0に出力。
+- Glosa: Header拍子の内容にかかわらず、Time Signature meta eventを出力しない。
+
+Glosa RcpBuilderの既定ヘッダーはRCP2/G36とも4/4をセットする。今回確認したBuilderにはHeaderの分子・分母を変更する公開プロパティがないため、境界値fixtureを作るには生成後byte列のHeader offsetを書き換えるか、Builderを変更する必要がある。後者は今回の調査許可範囲外なので行っていない。
+
+### 24.6 可変拍子推定との区別
+
+upstreamの初期Header拍子出力はsettings.metaTimeSignatureの条件外で常に実行される。一方、曲中のStep Timeから拍子変化を推定して追加する処理はsettings.metaTimeSignatureがtrueの場合のみ実行される（defaultSettingsではtrue）。
+
+この推定処理は初期拍子を基準にし、分母候補を初期分母から16まで2倍ずつ調べる。初期分母が16より大きい場合、このループは候補を一つも調べない。これはHeader初期拍子の採否条件とは別の挙動であり、たとえば有効なHeader 4/32を4/4へ戻す処理ではない。初期4/32は出力されるが、その後の可変拍子推定候補が空になる、という区別が必要。
+
+### 24.7 確度・未解決事項
+
+- **確認済み（upstream source）:** RCP2/G36のbeatN/beatDは各1 byteで、上記offsetから読み取る。
+- **確認済み（upstream source）:** beatN>0、beatD>0、beatDが2の累乗の場合だけヘッダー拍子を採用し、それ以外は4/4。
+- **確認済み（upstream source）:** 分母1および128は実装上有効。分子255も採用される。
+- **確認済み（Glosa source）:** Header拍子を保持せず、Time Signature meta eventも出力しない。
+- **静的導出:** 表中の境界ケースとSMF bytesは条件式・meta event生成式からの計算。converter実行結果ではない。
+- **未確認:** 実際のRCP/G36作成ソフトやプレイヤーが1/1、255/128等の極端な値をどのように表示・再生するか。実装が受理することは、実ファイルで一般的・音楽的に妥当であることを意味しない。
+- **未確認:** 不正値を持つ実ファイルの実例・作成ソフトの保存動作。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream rcm_converter.js（固定commit）— parseRcp、parseG36、convertRcmToSeq初期Time Signature、makeMetaTimeSignature、settings.metaTimeSignatureによる推定処理
+- Glosa src/Glosa.Core/Rcp/RcpConverter.cs — ReadRcp2、ReadRcp3、Writer
+- Glosa tests/Glosa.Tests/RcpBuilder.cs — 既定beatN/beatD設定とBuilderのHeader仕様
