@@ -2056,3 +2056,99 @@ MDPlayerのREADMEも、Recomposer（.RCP）の追加参照ファイルとして 
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 33. STed操作資料と独立実装の未使用ポインタ照合（2026-12-17）
+
+### 33.1 STed v2.07操作マニュアルで確認できたCM6の実用途
+
+1996-11-17付のSTED2.MANの「CM64 CON」節を確認した。これはファイルのバイナリ仕様書ではないが、CM6の保存対象・編集対象を当時のアプリケーション操作から確認できる一次資料である。
+
+- CM6コントロールファイルは、ファイル名が設定され、SAVE CM6 / LOAD CM6を実行した場合に演奏で使用される。
+- LA Patch Writeでは、User Tone（1–64）/Rhythm(SE) Tone（1–64）をLA partのpreset tone numberへ割り当てる。
+- PCM Patch Writeでは、内蔵音色（1–85）/カード音色（1–128）をPCM partのpreset tone numberへ割り当てる。
+- PCM Patch Parameterでは、Reverb switch等に加え、PCM音色のLFO/ENVを調整できる。
+- Rhythm Patch Writeでは、Rhythm(SE) Tone/User ToneをRhythm partのkey rangeへ割り当てる。
+- Timbre Editorはcontrol file内の音色等を編集する。
+- CM6をロード・セーブする専用操作があり、CM-64 control dataの初期化操作もある。
+
+したがって、CM6のPCM Patch Temporary/MemoryやLA Timbre/Patch領域が、単なる変換器の便宜的な領域名ではなく、STedの実際の編集機能に対応することが確認できる。一方、この操作マニュアルだけでは各ファイルoffsetやbyte単位のfield配置は確定できない。
+
+資料:
+https://github.com/cat2151/STed2.07m/blob/master/STED207/STED2.MAN
+
+### 33.2 STed変更履歴によるPCM領域の補強
+
+STED2.HISのv2.04→v2.05変更履歴（1994-06-23）には、CM6ファイル未転送状態でCM64CONのPCM PATCHを操作すると、その後CARD音色が発音しなくなるCM-64の問題への対処が記録されている。
+
+これは、当時のSTedがCM6の転送状態とPCM Patch/Card音色の動作を関連付けていたことを示す。Section 31で確認したCM6のPCM Patch領域が実用途を持つという判断を補強する。ただし、変更履歴はファイル内部layoutや問題の技術的原因までは説明しない。
+
+資料:
+https://github.com/cat2151/STed2.07m/blob/master/STED207/STED2.HIS
+
+### 33.3 ValleyBell実装のCM6ポインタと実際のSysEx出力の区別
+
+ValleyBell/MidiConvertersのrcp2mid.cを関数全体で再確認した。
+
+ParseCM6Fileは次のポインタを設定する。
+
+- laChnVol = file[0x0097]
+- pcmChnVol = file[0x5843]
+
+しかし、Cm62MidTrkが実際にSysEx出力へ渡す領域は以下であり、laChnVolとpcmChnVolは参照されない。
+
+- LA System: file 0x0080, 0x17 bytes
+- LA Patch Temporary: 0x00A0, 0x90 bytes
+- LA Rhythm Setup: 0x0130, 0x154 bytes（0x0130..0x0283を連続領域として出力）
+- LA Timbre Temporary: 0x0284, 0x7B0 bytes
+- LA Patch Memory: 0x0A34, 0x400 bytes
+- LA Timbre Memory: 0x0E34, 0x4000 bytes
+- PCM Patch Temporary: 0x4E34, 0x7E bytes
+- PCM Patch Memory: 0x4EB2, 0x980 bytes
+- PCM System: 0x5832, 0x11 bytes
+
+ソース内でlaChnVolは構造体宣言とポインタ代入の2箇所、pcmChnVolも同じく2箇所のみ。従って、この実装ではどちらも「位置を認識しているがSysEx生成には使用していない」ポインタである。
+
+**Section 31の補足・解釈修正:**
+- ValleyBellの最低長0x5849は、pcmChnVolの先頭0x5843に6 bytesアクセス可能な長さを確保しているように見えるが、その6 bytesを実際のSysExへ送信しているわけではない。
+- 0x5843..0x5848がファイル形式上存在する可能性と、変換器がそれを出力するかは別問題である。
+- ValleyBell実装が6 bytesの内容を検証・変換・送信することは確認できない。
+- 同様に、LA Channel Volume 0x0097もポインタは設定されるが、変換関数では送信されない。
+- upstream側の最低長は0x5843でPCM System領域の終端と一致する。ValleyBell側の追加6 bytes要求は、upstreamと別実装の受理条件差である。これだけで正式仕様上の必須性は決められない。
+
+参照:
+https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+
+### 33.4 ValleyBell実装のGSD Master Tuneポインタ
+
+ParseGSDFileはmasterTune = file[0x0A6E]を設定する。しかし、Gsd2MidTrkの末尾では「Recomposer 3.0 doesn't seem to send SysEx for the additional Master Tuning settings」とコメントし、masterTuneの出力処理はコメントアウトされている。
+
+ソース内のmasterTune参照は構造体宣言、ポインタ代入、コメントアウトされた出力行に限られる。従って、Section 31で整理したとおり、最低長0x0A71にMaster Tune 3 bytesは含まれるものの、この独立実装も実際のSysEx出力には使っていない。
+
+これはRecomposer 3.0の挙動に関する実装者コメントであり、Roland GSの一般仕様やGSDファイル仕様としてMaster Tuneが不要だと証明するものではない。
+
+### 33.5 GSD編集機能について確認できた範囲
+
+STED2.MANでは、GS/GM Controllerとして外部GSD editor GE.x v0.60 by TAKA-Pを子プロセス起動する旨が記載されている。STED2.HISにも、1994-09-22にmain menuからGSD editor ge.xを起動できるようにした履歴がある。
+
+今回取得したSTed資料はGE.x本体のマニュアルやソースではないため、GSDの内部レコード構造・Drum Setup gap・Master Tune fieldの意味は確認できない。STedがGSD編集機能を外部ツールに委ねていたことまでを確認事実とする。
+
+### 33.6 確度・未解決事項
+
+- **確認済み（STed v2.07操作マニュアル）:** CM6はLA User Tone/Rhythm Tone/PCM Patch/PCM LFO・ENV等を扱うcontrol fileで、LOAD/SAVE後に演奏時のcontrol dataとして使用される。
+- **確認済み（STed変更履歴）:** CM6未転送時のPCM PATCH操作とCARD音色の問題が当時の変更履歴に記録されている。
+- **確認済み（ValleyBell source）:** LA Channel Volume、PCM Channel Volume、GSD Master Tuneの各ポインタは定義されるが、確認した変換関数のSysEx出力では使用されない。
+- **確認済み（ValleyBell source）:** CM6のPCM Channel Volume 6 bytesは最低長に含まれるが、SysEx送信対象ではない。
+- **静的導出:** ValleyBellのCM6最低長0x5849はPCM Channel Volume pointer位置0x5843 + 6 bytesに対応する。ただし、6 bytesの値を読み出す処理がないため、最低長要求の意図は推定に留まる。
+- **確認済み（STed資料）:** GSD編集は外部GE.x editorを起動する設計だった。
+- **未確認:** CM6 LA/PCM Channel Volume領域の正式な意味、保存形式上の必須性、送信しない理由。
+- **未確認:** GSD Master Tune fieldの正式な仕様上の意味・必須性。
+- **未確認:** GSD Drum Setup stride gapの意味。GE.x本体資料は未確認。
+- **未確認:** CM6/MTD/GSDの全offset/fieldを網羅する公式ファイル仕様。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+### 33.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
