@@ -2729,3 +2729,145 @@ Section 38では「SC-88Proの49h/59hはDRUM SETUP A/B」と記載したが、MA
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
 - Section 38の記述は履歴として残し、本節でMAP1/MAP2とDrum Setup A/Bの区別を明確化。
+
+
+## 40. SC-55／SC-55mkII公式仕様によるMAP1/MAP2・Drum1/Drum2の確認（2026-12-17）
+
+### 40.1 調査目的
+
+Section 39ではSC-88ProのMAP1/MAP2とGSDの2 Setupの対応を確認した。残っていた課題は、SC-55側でもMAP1/MAP2が存在するか、2つのドラムセットを同時使用できるか、SC-88ProとのDrum Setupパラメータ構造が共通かという点である。
+
+Roland公式SC-55 Owner's ManualおよびSC-55mkII Owner's ManualのMIDI Implementation／操作説明を確認した。
+
+### 40.2 初代SC-55にもMAP1/MAP2が明記されている
+
+Roland公式SC-55 Owner's ManualのDrum Setup Parameter表（冊子p.82相当）に、次が明記されている。
+
+- `m`: Map number（0 = MAP1、1 = MAP2）
+- `r`: drums part key number（00..7F）
+- 個別Parameterのアドレスは `41 mX rr)。
+
+個別パラメータは次の通り。
+
+| Address | Parameter |
+|---|---|
+| `41 m1 rr` | PLAY KEY NUMBER |
+| `41 m2 rr` | LEVEL |
+| `41 m3 rr` | ASSIGN GROUP NUMBER |
+| `41 m4 rr` | PANPOT |
+| `41 m5 rr` | REVERB DEPTH |
+| `41 m6 rr` | CHORUS DEPTH |
+| `41 m7 rr` | Rx. NOTE OFF |
+| `41 m8 rr` | Rx. NOTE ON |
+
+従って、MAP1/MAP2の個別Drum Setup Parameterアドレス形式はSC-88Proだけの機能ではなく、初代SC-55公式仕様にも存在する。
+
+### 40.3 初代SC-55のBulk DumpもMAP1/MAP2を持つ
+
+同じSC-55公式マニュアルのBulk Dump表（冊子p.83相当）は、Drum Map Parameterについて次を記載する。
+
+- 128音分（0x80 byte）
+- nibblize後のデータサイズは `00 02 00`
+- Bulk Dumpアドレスは `49 00 00`を基準に、Map番号をmiddle addressへ反映。
+- 表の注記は `#: map number (0 - 1)`。
+
+アドレス配置は次の通り。
+
+- MAP1：`49 00..`～`49 0F..`
+- MAP2：`49 10..`～`49 1F..`
+
+この構造はupstream GSD converterの出力と一致する。upstreamはGSDの1つ目を`49 02..`等へ、2つ目をmiddle byte +0x10の`49 12..`等へ出力する。
+
+### 40.4 初代SC-55でもDrum1/Drum2を同時に使える
+
+Roland公式SC-55 Owner's Manualの操作説明（冊子pp.20-21相当）は、Part Modeを`Drum 1`または`Drum 2`に設定する手順を記載する。複数PartをDrum Partに設定でき、Drum Setの種類はDrum 1とDrum 2の2系統を同時に変更・使用できると説明している。
+
+同じマニュアルのPart Parameter表（冊子p.79相当）は、`40 1n 15` USE FOR RHYTHM PARTを次のように定義する。
+
+- 0 = OFF
+- 1 = MAP1
+- 2 = MAP2
+
+従って、初代SC-55は単にMAP1/MAP2のParameterデータを受け取るだけではなく、PartをMAP1またはMAP2のDrum Partとして割り当てる機能を持つ。複数Partで最大2種類のDrum Setを同時に利用できるという操作説明とも整合する。
+
+### 40.5 SC-55mkIIでも同じ基本構造を確認
+
+Roland公式SC-55mkII Owner's Manualにも次が記載されている。
+
+- Drum Setup ParameterのMap number：0=MAP1、1=MAP2。
+- Drum Partのnote number：00h..7Fh（0..127）。
+- 個別Parameter address：`41 mX rr`。
+- Bulk DumpのDrum Setup Parameterは`49 m0..`～`49 mF..`をMAP1、`49 m10..`～`49 m1F..`をMAP2として扱う。
+- Part ModeはDrum1/Drum2。
+- 複数PartをDrum Partにできるが、同時に利用できるDrum Setの種類はDrum1/Drum2の2種類。
+
+SC-55とSC-55mkIIの公式資料は、MAP1/MAP2およびDrum1/Drum2の基本構造で一致する。
+
+### 40.6 SC-88Proとの比較
+
+SC-88Pro公式マニュアルのDrum Setup Parameter表も次を定義する。
+
+- `m=0`: MAP1、`m=1`: MAP2。
+- note number 0..127。
+- 共通の個別Parameter：PLAY NOTE NUMBER、LEVEL、ASSIGN GROUP、PANPOT、REVERB SEND、CHORUS SEND、Rx NOTE OFF、Rx NOTE ON。
+- 追加で`41 m9 rr` DELAY SEND LEVEL（[88]拡張）。
+
+SC-88ProのPart Mode説明もDrum1/Drum2を区別し、同じPart Modeに設定されたPartは同じDrum Setを共有し、最大2種類のDrum Setを同時使用できると説明する。
+
+従って、SC-55／SC-55mkII／SC-88Proの3機種について、MAP1/MAP2とDrum1/Drum2の基本構造は公式資料上で一致する。SC-88Proには追加のDelay Send Levelがあるが、これは[88]拡張として区別する。
+
+### 40.7 SC-88ProのSC-55/SC-88/Native Tone Mapとの区別
+
+SC-88Proには、上記Drum Setup内のMAP1/MAP2とは別に、音色選択用のTone Map（SC-55 Map、SC-88 Map、Native Map）がある。
+
+SC-88Pro公式マニュアルは`40 4x 00` TONE MAP NUMBERをCC#32（Bank Select LSB）に対応づけ、SC-55 Map／SC-88 Map／Native Mapを選択する機能として説明する。一方、Drum Setup Parameterの`m`はMAP1/MAP2である。
+
+したがって、次の2つは別の選択軸である。
+
+1. **Tone Map**：SC-55 Map／SC-88 Map／Native Map。音色バンク／音色マップ選択。
+2. **Drum Map**：MAP1／MAP2。Drum Partの個別音色パラメータセット選択。
+
+SC-88ProのSC-55 Mapを選択したことだけで、Drum MapがMAP1になる／MAP2になると解釈してはいけない。Drum PartのMap割当てはPart Mode／USE FOR RHYTHM PART側の設定である。
+
+### 40.8 GSD converterとの対応・対象範囲
+
+upstream GSD converterはGSD内の2つのDrum Setupを、SC-55公式資料に記載されたMAP1/MAP2のBulk Dump address構造に従う形で出力する。
+
+- Setup 1：`49 02..`、`49 06..`、`49 08..`、`49 0A..`等。
+- Setup 2：`49 12..`、`49 16..`、`49 18..`、`49 1A..`等。
+
+SC-55のBulk Dump表はMap番号0/1を49hのmiddle addressで表現し、SC-55公式資料はDrum1/Drum2の同時使用も明記する。従って、Section 39のGSD 2 Setup→MAP1/MAP2対応推定は、SC-88ProだけでなくSC-55公式資料でも裏付けられる。
+
+なお、SC-88ProのBulk Dumpには49h（Drum Setup A）と59h（Drum Setup B）という別の上位領域もある。これはSC-88ProのPart Group A/Bに対応する領域区分であり、MAP1/MAP2の区別とは異なる。upstream GSD converterは49h側にMAP1/MAP2の両方を出力し、59h側には出力しない。この点はSection 39の整理を維持する。
+
+### 40.9 確度・未解決事項
+
+- **確認済み（Roland公式SC-55）:** 初代SC-55のDrum Setup ParameterにMap number 0=MAP1、1=MAP2が存在する。
+- **確認済み（Roland公式SC-55）:** SC-55のBulk Dumpは128音分のDrum Map Parameterを持ち、49hのmiddle addressでMap 0/1を区別する。
+- **確認済み（Roland公式SC-55）:** SC-55はPart Mode Drum1/Drum2を持ち、2種類のDrum Setを同時に利用できる。
+- **確認済み（Roland公式SC-55）:** USE FOR RHYTHM PARTは0=OFF、1=MAP1、2=MAP2。
+- **確認済み（Roland公式SC-55mkII）:** MAP1/MAP2、128音、Drum1/Drum2、同時に利用できる2種類のDrum Setを明記。
+- **確認済み（Roland公式SC-88Pro）:** MAP1/MAP2およびDrum1/Drum2を持つ。共通パラメータに加え[88]拡張Delay Send Levelを持つ。
+- **確認済み（upstream pinned sourceとの照合）:** GSDの2 Setupの出力アドレスは、SC-55公式Bulk Dump表のMAP1/MAP2のmiddle address配置と一致。
+- **結論:** SC-55を比較対象から外す必要はない。むしろGSDの2 SetupとMAP1/MAP2の対応を検証する上で、初代SC-55の公式資料が直接的な根拠になる。
+- **未確認:** GSDファイル形式の一次資料が、2領域を明示的にMAP1/MAP2と呼んでいるか。現状は変換コードと音源公式仕様のアドレス構造が一致することによる対応確認。
+- **未確認:** GSDの82値（note 27..108）の選定理由。音源側のMAP1/MAP2が128音を持つ事実とは別問題であり、Section 37/38の限定を維持する。
+- **未確認:** SC-88ProのTone Map切替状態とDrum Mapの保存・初期化相互作用について、実機状態遷移の網羅的確認は未実施。
+
+### 40.10 参照資料
+
+- Roland公式SC-55 Owner's Manual、Drum Part操作説明（冊子pp.20-21）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland公式SC-55 Owner's Manual、Part Parameter / USE FOR RHYTHM PART（冊子p.79相当）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland公式SC-55 Owner's Manual、Drum Setup Parameter / Bulk Dump（冊子pp.82-83）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland公式SC-55mkII Owner's Manual、Drum Part操作説明（冊子p.25）: https://cdn.roland.com/assets/media/pdf/SC-55MKII_OM.pdf
+- Roland公式SC-55mkII Owner's Manual、Drum Setup Parameter / Bulk Dump（冊子pp.101-102）: https://cdn.roland.com/assets/media/pdf/SC-55MKII_OM.pdf
+- Roland公式SC-88Pro Owner's Manual、Tone Map Number / Drum Setup Parameters（冊子p.199）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- Roland公式SC-88Pro Owner's Manual、Part Mode / Drum1/Drum2（冊子pp.27, 143）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- upstream `rcm_ctrl_converter.js` pinned commit `e7970973908ae2e49a64754a61fb1c395279f586`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+
+### 40.11 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
+- Section 37～39の履歴は残し、本節でSC-55／SC-55mkII公式仕様による追加裏付けを記録。
