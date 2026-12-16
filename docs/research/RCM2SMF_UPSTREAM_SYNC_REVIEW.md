@@ -858,7 +858,7 @@ D1/D2 の意味を upstream に合わせた後に実施する。
 | upstream | 1件: `F0 43 10 4C 00 00 40 7F F7` |
 | Glosa の mapping と gating の両方を upstream 同等にした場合 | 同じく1件 |
 | Glosa の mapping のみ修正し、gating を未修正の場合 | 1件: `F0 43 11 4C 00 00 40 7F F7` |
-| 現行 Glosa（旧 mapping のまま、静的予測） | D2 の位置で余分な Yamaha parameter SysEx `F0 43 10 4C 00 00 11 4C 20 F7` を出し、その後 D3 は既定 device/model `10 4C` で出力 |
+| 現行 Glosa（旧 mapping のまま、静的予測） | D2 の位置で余分な Yamaha parameter SysEx `F0 43 10 4C 00 00 11 4C 23 F7` を出し、その後 D3 は既定 device/model `10 4C` で出力 |
 
 理由: upstream は OFF 中の D2 state 更新を無視するため、復帰後の D3 は既定 device/model `10 4C` を使用。mapping だけを直した Glosa は OFF 中も `11 4C` に更新するため、gating の未修正が D3 の header に現れる。現行 Glosa の挙動は D2 が parameter と誤解釈されるので、state gating の単独比較には使えない。
 
