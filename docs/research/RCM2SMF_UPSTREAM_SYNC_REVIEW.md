@@ -1398,3 +1398,93 @@ upstreamの初期Header拍子出力はsettings.metaTimeSignatureの条件外で�
 - upstream rcm_converter.js（固定commit）— parseRcp、parseG36、convertRcmToSeq初期Time Signature、makeMetaTimeSignature、settings.metaTimeSignatureによる推定処理
 - Glosa src/Glosa.Core/Rcp/RcpConverter.cs — ReadRcp2、ReadRcp3、Writer
 - Glosa tests/Glosa.Tests/RcpBuilder.cs — 既定beatN/beatD設定とBuilderのHeader仕様
+
+
+## 25. Header Tempo と SMF 初期Tempo meta eventの再確認・境界値（2026-12-17）
+
+### 25.1 Section 22の訂正
+
+Section 22の「upstreamはHeader Tempoを内部baselineとして使い、Tempo変更がなければ初期Tempo meta eventを出力しない」という記述は誤り。固定upstream commit e7970973908ae2e49a64754a61fb1c395279f586 の convertRcmToSeq を分岐全体で再確認した結果、upstreamは通常経路でtick 0に初期Tempo meta eventを出力する。
+
+- 制御ファイル由来SysExがない場合: tick 0に makeMetaTempo(usecPerBeat) を出力。
+- 制御ファイル由来SysExが存在するが、最適化後のSysExが空の場合: 同じくtick 0に makeMetaTempo(usecPerBeat) を出力。
+- 制御ファイル由来SysExが存在し、最適化後のSysExもある場合: SysEx送信中の必要テンポを計算し、tick 0に max(maxUsecPerBeat, usecPerBeat) のテンポを出力。送信に遅いテンポが必要だった場合（maxUsecPerBeat > usecPerBeat）は、SysEx列の後に元のHeader Tempoへ戻すTempo meta eventを出力する。
+
+従って、通常の「Tempo変更イベントなし」ケースでも初期Tempoは出力される。Section 22の該当記述・未解決事項はこのSection 25の内容で置き換える。
+
+### 25.2 Header Tempoの読み取り幅
+
+- RCP2: offset 0x1C1、UInt8（0..255）。
+- G36: offset 0x20C、UInt16 LE（0..65535）。
+
+upstreamは usecPerBeat = 60,000,000 / header.tempo を計算する。parseRcp / parseG36の該当箇所ではTempoが0かどうかの検証・補正は見当たらない。
+
+Glosa:
+- RCP2は同じoffsetからbyteとして読み取る。
+- G36は同じoffsetからUInt16 LEとして読み取る。
+- Writerは song.Tempo > 0 ? song.Tempo : 120 とし、0なら120 BPMへフォールバックする。
+
+### 25.3 初期Tempo meta eventの生成
+
+upstream makeMetaTempo:
+- usecPerBeatを整数に切り捨て（Math.trunc）。
+- 32-bit unsigned big-endian相当のbyte列を作成。
+- SMF Tempo meta eventには下位3 byteだけを出力（FF 51 03）。
+
+SMF Tempo meta eventの格納幅は24 bit（1..0xFFFFFFが有効な正の値）。upstream helperはusecPerBeatの有限性や24-bit範囲をassertしていない。32-bit値から下位3 byteを切り出すため、24 bitを超えた値は下位24 bitへ折り返す形になる。
+
+Glosa SmfTrack.Tempo:
+- usec = 60,000,000 / max(4, bpm) を整数除算。
+- 4 BPM未満は4 BPMとして出力。
+- 4 BPMなら15,000,000 usecで24 bit範囲内。
+- Header Tempoが0なら前段で120 BPMへ置換される。
+
+### 25.4 低Tempo・ゼロTempoの境界値
+
+静的計算（upstreamのmakeMetaTempoが出力する下位24 bit）:
+
+| Header Tempo (BPM) | 理論usec/quarter | upstream Tempo bytes（下位24 bit） | Glosaの扱い |
+|---:|---:|---|---|
+| 0 | Infinity | 00 00 00相当（Uint32変換時） | 120 BPMへfallback |
+| 1 | 60,000,000 | 93 87 00（下位24 bit） | 4 BPMへclamp |
+| 2 | 30,000,000 | C6 C3 00（下位24 bit） | 4 BPMへclamp |
+| 3 | 20,000,000 | 31 2D 00（下位24 bit） | 4 BPMへclamp |
+| 4 | 15,000,000 | E4 E1 C0 | 4 BPM |
+| 120 | 500,000 | 07 A1 20 | 120 BPM |
+| 255 | 約235,294 | 03 96 FE | 255 BPM |
+
+注: 0 BPM行はusecPerBeatがInfinityとなり、makeMetaTempoのconsole.assert(Number.isFinite(...))に違反する。DataView.setUint32へInfinityを渡した場合のECMAScript数値変換は0となるため、下位3 byteは00 00 00となると推定される。実converter実行はしていない。SMF Tempo=0は通常の有効なTempo値ではない。
+
+1～3 BPMは理論usec/quarterがSMF 24-bit上限0xFFFFFF（16,777,215）を超える。upstreamは下位24 bitを出力するため、入力BPMに対応する正しいusec値を保持できない。Glosaは4 BPMへclampするので、異なるが少なくとも24-bit範囲内のTempo値を生成する。RCP2/G36のHeader Tempo byte幅としては1～3も表現可能だが、SMFへの直接表現には制限がある。
+
+### 25.5 Tempo変更イベントの意味と差
+
+upstream RCP EVENT.TEMPO:
+- vel=0: 通常Tempo変更。target = trunc(headerTempo * gt / 64)。
+- vel!=0: Tempo graduation。headerTempoを基準にtargetを計算し、段階的に更新。
+- currentTempoが変わったtickだけTempo meta eventを出力する。
+- 初期Tempo meta eventはこの変更イベント処理とは別にtick 0で出力される。
+
+Glosa:
+- Cmd.Tempoでgt>0の場合に変更を記録。
+- AddTempoChangesはcurrent=baseTempoから始め、target = baseTempo * gt / 64。
+- velに応じてglide stepsを生成し、currentが変化したtickだけTempo meta eventを出力。
+- Writer初期化時にtick 0のTempoを常に出力する。
+
+このため、通常範囲のHeader Tempoに関しては「初期Tempoが出ない」という差はない。残る比較対象は、SysEx setup measureによる一時的なTempo slowdown、0/1～3 BPMの境界値、Tempo変更の端数・glide時刻丸め等である。
+
+### 25.6 確度・未解決事項
+
+- **確認済み（upstream source）:** SysEx setup branch以外ではtick 0にHeader Tempo由来のTempo meta eventを出力する。
+- **確認済み（upstream source）:** SysEx setup branchでもtick 0にテンポを出力し、必要ならSysEx送信後に元Tempoへ戻す。
+- **確認済み（Glosa source）:** Writerは初期Tempoをtick 0に出力する。0以下は120 BPMへfallbackし、4 BPM未満はSMF Tempo生成時に4 BPMへclamp。
+- **確認済み（format width）:** SMF Tempo meta eventの値は3 byte。
+- **静的導出:** 0～4 BPMの計算値・下位24 bit列はソース式からの計算であり、converter実行結果ではない。
+- **未確認:** Header Tempo 0、1～3が実際のRCP/G36作成ソフトで有効値として使われるか。形式上格納できることと、ソフトウェア仕様上有効であることは別。
+- **未確認:** SysEx setupがある実ファイルでの再生時タイミング・実機挙動。
+- **未確認:** 低Tempoの下位24 bit折り返しがupstreamの意図か、単なる範囲未検査による結果か。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream rcm_converter.js（固定commit）— parseRcp、parseG36、convertRcmToSeqのusecPerBeat、SysEx setup分岐、addTempoEvents、makeMetaTempo
+- Glosa src/Glosa.Core/Rcp/RcpConverter.cs — ReadRcp2、ReadRcp3、Writer初期Tempo、Cmd.Tempo、AddTempoChanges、SmfTrack.Tempo
