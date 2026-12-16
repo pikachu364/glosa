@@ -1185,7 +1185,7 @@ upstream は各通常trackの処理で算出した timestamp の最大値を max
 
 RcpBuilder の既定値は Tempo=120、RCP2/G36 の拍子フィールドは4/4、Key byteはゼロ初期化。空タイトル・空Memo・Tempo変更なし・duration=0のconductor trackを想定すると:
 
-- upstream は tick 0 に空 Track Name、4/4 Time Signature、C major Key Signature、tick 0 EOTを出す。初期Tempo metaは出さない。
+- upstream は tick 0 に空 Track Name、4/4 Time Signature、C major Key Signature、Header Tempo由来のTempo meta eventを出す（制御ファイル由来SysExがある場合はSection 25のsetup tempo分岐）。EOTはmaxDuration。
 - Glosa は tick 0 に空 Track Name、Tempo=120、tick 0 EOTを出す。Time Signature / Key Signatureは出さない。
 
 upstream conductor body（同tick登録順）:
@@ -1205,7 +1205,7 @@ Glosa conductor body:
 - **確認済み（source）:** Glosaはtick 0に初期Tempoを必ず登録する。upstreamはTempo変更が起きたtickにのみTempo metaを登録する。
 - **静的導出:** 既定RcpBuilder fixtureのconductor bodyはupstream 22 bytes、Glosa 15 bytes。実converter出力ではない。
 - **未確認:** RCP2/G36の実ファイルと代表的SMF playerで、header Tempoが120以外かつTempo変更なしの場合の実再生速度。
-- **未確認:** upstreamが初期Tempo metaを省略する意図・互換性上の理由。
+- **Section 25で訂正:** upstreamが初期Tempo metaを省略するという前提は誤り。通常経路ではtick 0にHeader Tempo由来のmeta eventを出力する。
 - **未確認:** 拍子の不正値・境界値・Keyの全値について、実ファイルまたは既存テストで期待される仕様。
 - **未実施:** 製品コード・テストコード変更、テスト実行。
 
