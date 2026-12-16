@@ -2152,3 +2152,113 @@ STED2.MANでは、GS/GM Controllerとして外部GSD editor GE.x v0.60 by TAKA-P
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 34. GSD Drum Setup stride・gap・追加Tuning領域の照合（2026-12-17）
+
+### 34.1 Drum Setup領域の正確な配置
+
+upstreamの `convertGsdToSysEx` とValleyBellの `Gsd2MidTrk` を照合した。両実装は2つのDrum Setupについて同じ開始位置・stride・データ長を使用している。
+
+| Setup | 開始位置 | 読み出し長 | 排他的終端 | 次のstride開始 |
+|---|---:|---:|---:|---:|
+| Drum Setup 0 | 0x07D6 | 0x148 | 0x091E | 0x0922 |
+| Drum Setup 1 | 0x0922 | 0x148 | 0x0A6A | 0x0A6E |
+
+- strideは0x14C bytes。
+- 読み出し長は0x148 bytes。
+- 各strideの末尾に4 bytesの未使用gapがある。
+- 1つ目のgapは0x091E..0x0921、2つ目は0x0A6A..0x0A6D。
+- 2つ目のgap直後、0x0A6Eに追加Master Fine/Course Tuning領域が置かれる。
+
+両実装ともDrum Setupデータを `0x148` bytesだけ読み、strideを `0x14C` で進める。このため、上記gapの4 bytesはSysEx生成の入力に含まれない。これは両実装のコードから直接確認できる事実であり、gapが正式仕様上reservedであるか、将来拡張用か、単なるalignment/paddingかは未確認。
+
+### 34.2 Drum Setupのレコード配置
+
+1 Setupの0x148 bytesは、82音 × 4 parameters = 328 bytes（0x148）で完全に一致する。
+
+各音の4 bytesは次の順序で格納される。
+
+1. Drum Level
+2. Panpot
+3. Reverb Send
+4. Chorus Send
+
+ソース上の対応:
+
+- upstream: `bytes.reduce((p, c, i) => p[i % 4][27 + Math.trunc(i / 4)] = c)`
+- ValleyBell: `drmPtr[curNote * 4 + curParam]`
+
+いずれも音番号ごとに4 parametersをinterleaveした配列として読む。82音分の値は出力用128-byte parameter bufferのindex 27..108へ格納される。index 0..26および109..127は0で初期化される。
+
+両実装は4 parametersそれぞれについて、82音分の128-byte bufferを作成し、前半64音・後半64音に分割してnibble化し、GS Drum Setup ParameterのSysExへ変換する。したがって、1 Setupあたり4 parameters × 2 halves = 8 SysEx、2 Setup合計16 SysExとなる。
+
+### 34.3 upstreamとValleyBellの変換一致点
+
+- Setup数は2。
+- Setup 0/1の開始位置は0x07D6 / 0x0922。
+- strideは0x14C、実データ長は0x148。
+- 82音×4 parametersのinterleave順は一致。
+- 出力bufferのnote indexは27から始まる。
+- Level/Pan/Reverb/Chorusをそれぞれ128-byteに展開し、64-byteずつに分けてnibble化する。
+- 4-byte gapはどちらも読み出さない。
+- 追加Tuning領域0x0A6EはどちらもSysEx出力に使用しない。
+
+実装上、GSD Drum Setup領域のgap処理やパラメータ順に差は見つからなかった。
+
+### 34.4 「Master Tune」の名称が指す2つの別領域
+
+GSDには、名称が混同しやすい2つの領域がある。
+
+**A. System領域内のMaster Tune**
+- file offset: 0x0020
+- length: 4 bytes
+- upstreamは `buf.slice(0x0020, 0x0024)` をGS address 40 00 00へ送る。
+- ValleyBellは `sysParams = file[0x0020]` として4 bytesを保持し、GS address 40 00 00へ送る。
+- これは両実装で実際に出力されるSystem Parameter領域であり、Section 27で数えた68 SysExの先頭1件に該当する。
+
+**B. ファイル末尾の追加Master Fine Tune / Master Course Tuning**
+- file offset: 0x0A6E
+- length: 3 bytes（最低長0x0A71まで）
+- upstreamはこの位置を参照する処理を持たず、出力しない。
+- ValleyBellは `masterTune = file[0x0A6E]` を設定するが、`Gsd2MidTrk` 内の出力コードはコメントアウトされている。
+- ValleyBellのコメントは、Recomposer 3.0がこの追加Tuning設定用SysExを送信しないように見える、という実装者の観察である。
+
+したがって、Section 31の「Master Tune pointer at 0x0A6E」は、より正確には「追加Master Fine/Course Tuning領域」と呼ぶ。0x0020の4-byte System Master Tuneとは別物である。最低長0x0A71が0x0A6Eの3 bytesまで含むことは確認できるが、ファイル形式上の必須性や値の意味までは確定しない。
+
+### 34.5 追加4-byte gapと最低長の関係
+
+- 2つ目のDrum Setupデータは0x0922から0x0A69まで。
+- 0x0A6A..0x0A6Dの4 bytesはDrum Setup stride末尾のgap。
+- 0x0A6E..0x0A70の3 bytesはValleyBellが追加Tuning pointerとして認識する領域。
+- upstream/ValleyBellのGSD parser最低長0x0A71は、追加Tuning領域の終端までを含む。
+- upstreamは追加Tuning領域を出力せず、ValleyBellもpointerを設定するだけで出力しない。
+
+最低長がこの追加領域まで要求する理由は、両実装の処理だけからは説明できない。旧Recomposer/GE.xの保存形式上の制約か、未対応機能の領域確保か、別用途かは未確認。
+
+### 34.6 1996年STed資料との照合限界
+
+STed v2.07資料はGSDをSC-55 control dataとして扱い、GS/GM Control Data Editor GE.x v0.60を関連ツールとして記載する。しかし、今回確認したSTed資料にはGSDのDrum Setup byte layout、4-byte gap、追加Tuning領域の詳細説明はない。
+
+GE.x本体のソースや完全な操作マニュアルは今回確認できていない。従って、gapの意味や追加Tuningの正式仕様をSTed資料で裏付けることはできなかった。
+
+### 34.7 確度・未解決事項
+
+- **確認済み（upstreamとValleyBell）:** Drum Setupは2つ、各データ長0x148、stride 0x14C。
+- **確認済み（upstreamとValleyBell）:** 各Setup末尾4 bytesは両実装とも読み出さない。
+- **確認済み（upstreamとValleyBell）:** 0x148 bytesは82音×4 parametersで構成され、順序はLevel/Pan/Reverb/Chorus。
+- **確認済み（upstreamとValleyBell）:** 出力用bufferのindex 27..108へ82音分を配置し、他は0で埋める。
+- **確認済み（upstreamとValleyBell）:** 1 Setupあたり8 SysEx、2 Setup合計16 SysEx。
+- **確認済み:** 0x0020..0x0023の4 bytesはSystem Master Tuneとして実際に出力される。
+- **確認済み:** 0x0A6E..0x0A70の追加Fine/Course Tuning領域はValleyBellがpointerを設定するが出力しない。upstreamも出力しない。
+- **静的導出:** 0x0A6A..0x0A6Dは2つ目のDrum Setup stride末尾4-byte gapであり、追加Tuning領域0x0A6Eの直前に位置する。
+- **未確認:** Drum Setup stride末尾gapの正式な意味。
+- **未確認:** 0x0A6Eの追加Tuning領域の値定義・必須性・保存目的。
+- **未確認:** GE.x本体の実装がgap/追加Tuning領域をどう扱うか。
+- **未確認:** GSD全体の公式byte-level format specification。
+
+### 34.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
