@@ -1447,7 +1447,7 @@ Glosa SmfTrack.Tempo:
 |---:|---:|---|---|
 | 0 | Infinity | 00 00 00相当（Uint32変換時） | 120 BPMへfallback |
 | 1 | 60,000,000 | 93 87 00（下位24 bit） | 4 BPMへclamp |
-| 2 | 30,000,000 | C6 C3 00（下位24 bit） | 4 BPMへclamp |
+| 2 | 30,000,000 | C9 C3 80（下位24 bit） | 4 BPMへclamp |
 | 3 | 20,000,000 | 31 2D 00（下位24 bit） | 4 BPMへclamp |
 | 4 | 15,000,000 | E4 E1 C0 | 4 BPM |
 | 120 | 500,000 | 07 A1 20 | 120 BPM |
