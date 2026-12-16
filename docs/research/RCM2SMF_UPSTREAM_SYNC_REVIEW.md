@@ -1108,3 +1108,108 @@ Glosa は従来の静的導出どおり、ケース A は SysEx 1件、ケース
 - [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js) — convertRcmToSeq（track name / EOT）、setEvent、makeMetaText、rawTrim、convertSeqToSmf
 - Glosa tests/Glosa.Tests/RcpBuilder.cs — Text、BuildRcp、BuildG36
 - Glosa src/Glosa.Core/Rcp/RcpConverter.cs — 通常 track の SmfTrack.Encode()
+
+
+## 22. conductor track の拍子・調性・初期Tempoの比較（2026-12-17）
+
+### 22.1 入力ヘッダーの読み取り
+
+upstream の固定 commit は RCP2 header から次を読み取る。
+- Tempo: offset 0x1C1
+- Beat Numerator: offset 0x1C2
+- Beat Denominator: offset 0x1C3
+- Key: offset 0x1C4
+
+G36 header は次の位置。
+- Tempo: offset 0x20C（UInt16 LE）
+- Beat Numerator: offset 0x20E
+- Beat Denominator: offset 0x20F
+- Key: offset 0x210
+
+Glosa の ReadRcp2 は Tempo（0x1C1）のみを Song に保持し、拍子（0x1C2/0x1C3）と Key（0x1C4）を読み取らない。ReadRcp3 も Tempo（0x20C）のみ保持し、拍子（0x20E/0x20F）と Key（0x210）を保持しない。Glosa Song にも Beat / Key のプロパティは存在しない。
+
+### 22.2 Time Signature
+
+upstream は既定値を 4/4 とし、header の beatN / beatD が正数で、beatD が2の累乗の場合だけ header 値を採用する。その後 makeMetaTimeSignature で FF 58 04 を出力する。4/4 の payload は次の7 bytes。
+
+`FF 58 04 04 02 18 08`
+
+tick 0 の delta time を含む場合:
+
+`00 FF 58 04 04 02 18 08`
+
+現行 Glosa Writer は conductor に Track Name、Memo、Tempo を登録するが、Time Signature meta event（type 0x58）を登録していない。入力 header の拍子値も保持しないため、現状はupstreamの拍子出力と一致しない。
+
+### 22.3 Key Signature
+
+upstream は header に key property が存在すれば convertKeySignature を通して Key Signature meta event（FF 59 02 sf mi）を追加する。RCP2/G36 parser はそれぞれ header key byte を読み取っているため、これらの形式では property が存在する。変換は下位4bitから -7..+7 の調号数 sf を求め、bit 4から major/minor（mi）を決める。
+
+今回の RcpBuilder fixture は key byte を明示設定せずゼロ初期化しているため、upstream の値は C major（sf=0, mi=0）。tick 0 の event は:
+
+`00 FF 59 02 00 00`
+
+Glosa は RCP2 offset 0x1C4 / G36 offset 0x210 を Song に読み込まず、Writer に Key Signature 出力もない。したがって、少なくとも今回のゼロ初期化 fixture でもupstreamの C major meta event が欠落する。
+
+### 22.4 初期TempoとTempo変更
+
+Glosa Writer は Build の冒頭で tempo = song.Tempo > 0 ? song.Tempo : 120 を決め、conductor track に Tempo(0, tempo) を必ず登録する。正のBPMなら tick 0 に FF 51 03 と3-byte microseconds-per-quarter-note を出力する。
+
+upstream は header Tempo を currentTempo の基準値として使用するが、conductor track の初期化時に tick 0 の Tempo meta event を登録しない。Tempo meta event は addTempoEvents 内で、イベントやglideにより currentTempo !== oldTempo となった tick に限って追加する。したがって、Tempo変更がない曲では header Tempo がSMFの明示的なTempo meta eventにならない。SMF player が規定の既定Tempo（120 BPM）を適用する場合、header Tempo が120以外の曲では再生TempoがGlosaと異なる可能性がある。
+
+これはupstream sourceの実装上の事実であり、意図的な仕様かどうか、実際の再生機器・プレイヤーでどう扱われるかは別途確認が必要。なおTempo変更が tick 0 にある場合、upstreamは変更後Tempoが基準値と異なれば tick 0 にTempo meta eventを出す。
+
+### 22.5 conductor track の tick 0 登録順
+
+upstream の登録順は次のとおり。
+1. Track Name（type 0x03）
+2. Header Memo が存在する場合の Text（type 0x01）
+3. Time Signature（type 0x58）
+4. Header Key がある場合の Key Signature（type 0x59）
+5. Tempo変更が tick 0 に発生し、基準Tempoから値が変わる場合の Tempo（type 0x51）
+6. End-of-Track（timestamp = maxDuration）
+
+Glosa の登録順は次のとおり。
+1. Track Name（type 0x03）
+2. 空でない Header Memo の Text（type 0x01）
+3. 初期 Tempo（type 0x51、必ず tick 0）
+4. Tempo変更イベント（該当tick）
+5. End-of-Track（timestamp = _longest）
+
+同一tickの並びは、upstream setEvent の配列追加順と Glosa SmfTrack の登録順に基づく。今回の主な差は、Glosa側にTime Signature / Key Signatureがなく、初期Tempoが常にある一方、upstream側は初期Tempoを常に出すわけではない点。
+
+### 22.6 EOT timestamp と長さ
+
+upstream は各通常trackの処理で算出した timestamp の最大値を maxDuration に保持し、conductor EOTを maxDuration に置く。Glosa は各通常trackの終了 tick の最大値を _longest に保持し、conductor EOTを _longest に置く。通常の正のStep Timeで、track選択・loop展開が同じなら同じ設計目的だが、未知イベントのStep Time保持、TrackEndなし時のNote Gate処理など既知の差分があるため、すべてのfixtureでtimestampが一致するとまでは言えない。
+
+### 22.7 今回の既定 RcpBuilder fixture で予測される差分
+
+RcpBuilder の既定値は Tempo=120、RCP2/G36 の拍子フィールドは4/4、Key byteはゼロ初期化。空タイトル・空Memo・Tempo変更なし・duration=0のconductor trackを想定すると:
+
+- upstream は tick 0 に空 Track Name、4/4 Time Signature、C major Key Signature、tick 0 EOTを出す。初期Tempo metaは出さない。
+- Glosa は tick 0 に空 Track Name、Tempo=120、tick 0 EOTを出す。Time Signature / Key Signatureは出さない。
+
+upstream conductor body（同tick登録順）:
+`00 FF 03 00 00 FF 58 04 04 02 18 08 00 FF 59 02 00 00 00 FF 2F 00`
+
+Glosa conductor body:
+`00 FF 03 00 00 FF 51 03 07 A1 20 00 FF 2F 00`
+
+いずれも source からの静的導出であり、converterを実行して採取したdumpではない。RcpBuilderのTimeBase/Tempoやtrack eventを変更したケースでは再計算が必要。
+
+### 22.8 確度・未解決事項
+
+- **確認済み（upstream source）:** RCP2/G36 headerからTempo・拍子・Keyを読み取る。
+- **確認済み（Glosa source）:** RCP2/G36 headerからTempoは読むが、拍子・KeyはSongに保持しない。
+- **確認済み（upstream source）:** Time Signatureは妥当なheader値、または既定4/4から生成する。Keyがある場合はKey Signatureを生成する。
+- **確認済み（Glosa source）:** conductor trackにTime Signature / Key Signatureを生成しない。
+- **確認済み（source）:** Glosaはtick 0に初期Tempoを必ず登録する。upstreamはTempo変更が起きたtickにのみTempo metaを登録する。
+- **静的導出:** 既定RcpBuilder fixtureのconductor bodyはupstream 23 bytes、Glosa 15 bytes。実converter出力ではない。
+- **未確認:** RCP2/G36の実ファイルと代表的SMF playerで、header Tempoが120以外かつTempo変更なしの場合の実再生速度。
+- **未確認:** upstreamが初期Tempo metaを省略する意図・互換性上の理由。
+- **未確認:** 拍子の不正値・境界値・Keyの全値について、実ファイルまたは既存テストで期待される仕様。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream rcm_converter.js（固定コミット）— RCP2/G36 header parsing、conductor initialization、addTempoEvents、convertKeySignature、makeMetaTimeSignature、makeMetaTempo
+- Glosa src/Glosa.Core/Rcp/RcpConverter.cs — Song、ReadRcp2、ReadRcp3、Writer.Build、AddTempoChanges
+- Glosa tests/Glosa.Tests/RcpBuilder.cs — RCP2/G36 header defaults
