@@ -1037,3 +1037,74 @@ conductor track body:
 - Glosa `tests/Glosa.Tests/RcpBuilder.cs`（`BuildRcp` / `BuildG36`）
 - Glosa `src/Glosa.Core/Rcp/RcpConverter.cs`（Writer.Build / Convert / SmfTrack）
 - [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
+
+
+## 21. upstream の通常トラック名と End-of-Track の正確な生成（2026-12-17）
+
+### 21.1 空 Memo の Track Name meta event
+
+upstream 固定 commit の RCP2 parser は track memo を track header の36 bytes（buf.slice(index + 8, index + 44)）として読み、G36 parser も track header 内の36 bytesを track.memo として保持する。Glosa の RcpBuilder は両形式とも Text(t.Memo, 36) で Memo を格納し、Text はフィールドを ASCII space（0x20）で埋める。既定の memo = "" なら36 bytesすべてが空白になる。
+
+upstream convertRcmToSeq の setMetaTrackName は makeMetaText(0x03, rawTrim(bytes, bitsTable[settings.trimTrackName])) を呼ぶ。既定 trimTrackName: 'both' は左右の空白を除去するため、空 Memo は長さ0のデータになる。makeMetaText は [0xff, kind, ...varNum(bytes.length), ...bytes] を返すので、tick 0 の空 Track Name は次の4 bytes。
+
+`00 FF 03 00`
+
+これは Glosa の通常 track が出力する空 track-name meta event と一致する。ただし、この結論は空 Memo が ASCII space padding された今回の RcpBuilder fixture に対するもの。Memo に文字があるケースでは trim 設定や文字コードを別途比較する必要がある。
+
+### 21.2 upstream は通常トラックにも End-of-Track を追加する
+
+upstream convertRcmToSeq の通常 track 処理は、全 extracted event の処理後に次を実行する。
+
+- 残っている Note Gate があれば Note Off を追加し、必要な Gate 時間分 timestamp を進める。
+- setEvent(smfTrack, timestamp, [0xff, 0x2f, 0x00]) で通常 track の End-of-Track を追加する。
+- conductor track にも maxDuration の時刻で End-of-Track を追加する。
+
+setEvent は同じ timestamp の event を配列へ push() する。通常 track では Track Name が最初に登録され、変換された MIDI/SysEx event の後に End-of-Track が登録される。A/B fixture は全 Step Time が0で Note Gate もないため、Track Name、SysEx、End-of-Track はすべて tick 0。よって順序は登録順のままになる。
+
+**したがって、Section 20 の「upstream の通常 track に EOT がない」という扱いは誤りであり、ここで訂正する。** Glosa の SmfTrack.Encode() が通常 track の EOT を自動追加しないという確認結果は維持されるため、両実装には EOT の有無という差分がある。
+
+### 21.3 A/B の upstream event-track body を再計算
+
+空 Memo、ST=0、Note Gate なしという今回の条件に限り、upstream の通常 event-track body は次のとおり静的に導出できる。
+
+**ケース A — OFF 中 D0 → E6 復帰 → D3**
+
+upstream は OFF 中の D0 を無視する。復帰後の D3 は既定 Base 00 00 を使い、SysEx は F0 43 10 4C 00 00 40 7F F7。SMF body:
+
+`00 FF 03 00 00 F0 08 43 10 4C 00 00 40 7F F7 00 FF 2F 00`
+
+- Track Name: 4 bytes
+- SysEx event: 11 bytes（delta 1 + F0 1 + length 1 + payload 8）
+- End-of-Track: 4 bytes
+- body length: 19 bytes（0x13）
+
+**ケース B — OFF 中 D3 → E6 復帰 → D3**
+
+upstream は最初の D3 を抑止し、復帰後の D3 だけを出力する。SMF body はケース A と同じ19 bytes。
+
+Glosa は従来の静的導出どおり、ケース A は SysEx 1件、ケース B は SysEx 2件を出力し、通常 track に EOT を追加しない。
+
+| ケース | upstream body | 現行 Glosa body | 差分 |
+|---|---:|---:|---|
+| A | 19 bytes（0x13） | 15 bytes（0x0F） | upstream の EOT 4 bytes |
+| B | 19 bytes（0x13） | 26 bytes（0x1A） | Glosa の余分な SysEx 1件と upstream の EOT 4 bytes |
+
+上記は通常 event-track body の比較であり、conductor track を含むSMF全体の完全一致を示すものではない。upstream conductor track は 4/4 Time Signature、Tempo、Key Signature（header に key がある場合）なども生成し得るため、Glosa の conductor body と同一視しない。
+
+### 21.4 確度・未解決事項
+
+- **確認済み（upstream source）:** RCP2/G36 の track Memo を Track Name meta event に変換する。既定 trim は左右の ASCII space を除去する。
+- **確認済み（Glosa RcpBuilder source）:** 空 Memo は RCP2/G36 とも36 bytesの ASCII space padding。
+- **静的導出:** 今回の空 Memo fixture の Track Name meta は `00 FF 03 00`。
+- **確認済み（upstream source）:** 通常 track に EOT FF 2F 00 を追加し、Note Gate の残りがあれば EOT timestamp を進める。
+- **確認済み（upstream source）:** 同一 timestamp のイベントは登録順に配列へ追加され、SMF writer は timestamp 順に出力する。
+- **静的導出:** A/B の upstream 通常 event-track body は各19 bytes。実 converter を実行して採取した dump ではない。
+- **訂正:** Section 20 の「upstream 通常 track に EOT がない」という記述は誤り。upstream は通常 track に EOT を追加する。Glosa は通常 track に自動追加しない。
+- **未確認:** upstream と Glosa の conductor track を含む完全な SMF byte 列の実測比較。
+- **未確認:** Memo に文字列がある場合の Shift-JIS byte 列・trim結果・Track Name meta の実出力比較。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js) — convertRcmToSeq（track name / EOT）、setEvent、makeMetaText、rawTrim、convertSeqToSmf
+- Glosa tests/Glosa.Tests/RcpBuilder.cs — Text、BuildRcp、BuildG36
+- Glosa src/Glosa.Core/Rcp/RcpConverter.cs — 通常 track の SmfTrack.Encode()
