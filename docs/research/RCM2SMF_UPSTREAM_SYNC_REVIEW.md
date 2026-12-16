@@ -1,0 +1,148 @@
+# rcm2smf upstream 差分の取り込み調査
+
+- 対象リポジトリ: `pikachu364/glosa`
+- 調査ブランチ: `test/rcm2smf-upstream-d1-d2`（`main` 起点）
+- 比較元: [shingo45endo/rcm2smf](https://github.com/shingo45endo/rcm2smf)
+- Glosa の比較対象: `src/Glosa.Core/Rcp/RcpConverter.cs`、`tests/Glosa.Tests/RcpConverterTests.cs`、`tests/Glosa.Tests/RcpBuilder.cs`
+- 既存監査記録: [THIRD_PARTY_AUDIT.md §9.1](https://github.com/pikachu364/glosa/blob/sync/deps-localpath-validation-third-party-notices/THIRD_PARTY_AUDIT.md)
+- 状態: **調査中。コード変更・テスト期待値変更は未実施。**
+
+## 1. 調査目的と範囲
+
+既存監査記録 §9.1 に列挙された rcm2smf の実装差分について、upstream の変更コミットと Glosa の現行実装・テストを照合し、取り込み可否を判断する。
+
+この記録では、差分を次のように区別する。
+
+- **実装上の欠落・不具合候補**: upstream の変更が Glosa の変換結果を改善する可能性が高いもの。
+- **仕様・互換性の判断が必要**: Glosa の現行テストが意図的な挙動を固定している、または変換仕様の根拠確認が必要なもの。
+- **機能差**: upstream にあるが Glosa の内部モデル・出力機能に存在しないもの。
+- **同等実装あり**: 現時点で取り込み不要と考えられるもの。
+
+rcm2smf の JavaScript 実装をそのままコピーするのではなく、動作・境界条件を C# に移植する前提で評価する。upstream の設定オプションの有無も含め、単純なコード差分だけで採否を決めない。
+
+## 2. upstream の修正コミットを確認した結果
+
+### 2.1 Yamaha D1 / D2 の役割入れ替え
+
+- upstream: [6053785946847cd2b1b423912fab138b401d3b9b](https://github.com/shingo45endo/rcm2smf/commit/6053785946847cd2b1b423912fab138b401d3b9b)
+- コミット内容: `EVENT_RCP` とイベント表示定義の双方で、D1 を `YamPara`、D2 を `YamDev` に変更。
+- Glosa 現状: `Cmd.YamahaDevice = 0xD1`、`Cmd.YamahaParameter = 0xD2`。D1 を device/model state、D2 を Yamaha parameter SysEx として扱う。
+- Glosa のテスト: `AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise` は `new RcpBuilder()` を使い、D1=device、D2=parameter を期待している。G36 fixture ではない。
+- `RcpBuilder` 自体は `new RcpBuilder(g36: true)` をサポートするが、現行 Yamaha D1/D2 テストは G36 で同じ意味になることを検証していない。
+
+**暫定評価: 最優先の修正候補。ただし RCP3/G36 の実データでの確認を追加する。**
+
+upstream の定義は明確に反転している。G36 は rcm2smf 内で RCP と同じ `EVENT_RCP` を使うため、G36 専用の D1/D2 swap があるという根拠は現時点で見つかっていない。一方、upstream の定義だけで外部 RCP/G36 仕様の最終証明とせず、既知ファイル・Recomposer 側の独立資料と照合する。
+
+### 2.2 未知イベントの Step Time
+
+- upstream: [c845e963b0ceb17bb0cbce3c233bf787af2c6b9a](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0ceb17bb0cbce3c233bf787af2c6b9a)
+- 変更: 未知イベントでも command が F0 未満なら step time を保持し、F0 以上の場合だけ 0 にする。
+- Glosa 現状: 未知イベントは Unroll で通常イベントとして保持されるが、Convert の default 分岐で `st = 0` にする。
+
+**暫定評価: 取り込み候補。** 未知イベントを読み飛ばす場合でも、イベントレコードに含まれる step time を時間軸から消してよいとは限らない。F0 以上の制御・終端系イベントと F0 未満のイベントを分ける upstream の条件を再現するテストが必要。
+
+### 2.3 BankPrg / BankPrgL の Bank Select
+
+- upstream: [6c48eab5579fb3a88446714efb3c265f1e7e9cb5](https://github.com/shingo45endo/rcm2smf/commit/6c48eab5579fb3a88446714efb3c265f1e7e9cb5)
+- 変更: BankPrg は CC#0=bank value、CC#32=0、Program Change の順。BankPrgL は CC#0=0、CC#32=bank value、Program Change の順。
+- Glosa 現状: E2 (BankProgram) は CC#0 のみ、E1 (BankProgramLsb) は CC#32 のみを送信し、その後 Program Change を送信。
+- 現行テスト `PressureAndProgramsGoToTheTracksChannel` は E1 で CC#32 と Program Change の2イベントを期待する。E2 の対称ケースや両方の CC を含む期待値は未確認。
+
+**暫定評価: 取り込み候補。** Bank Select の MSB/LSB を対で送信するという upstream の説明と、公式プレイヤーの挙動を根拠としている。Glosa の出力差分を明示するテストを追加する。
+
+### 2.4 Key Pressure と移調
+
+- upstream: [9b4dab39b7bd53e8b816f237c15fa98954076a8b](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd53e8b816f237c15fa98954076a8b)
+- 変更: Poly Key Pressure の note number に keyShift を加え、範囲外の場合は 12 半音単位で折り返す `foldNoteNo` を使う。
+- Glosa 現状: `Cmd.KeyPressure` は `gt` をそのまま Polyphonic Key Pressure の note number として出力し、track/song の keyShift を適用しない。
+- Glosa の通常ノートは keyShift を適用し、結果が 0～127 を外れる場合はノートを出力しない。したがって upstream の「オクターブ折り返し」は通常ノートと同一の境界処理ではない。
+
+**暫定評価: 要仕様確認のうえ取り込み候補。** 少なくとも Pressure の対象キーが移調後のノート番号とずれる問題は検証対象。折り返し方式は通常ノートの範囲外処理と異なるため、Recomposer 公式プレイヤーの動作・実ファイルで確認してから採用する。
+
+### 2.5 TrackEnd がないトラックの残存ノート終了
+
+- upstream: [02bfe424c7de2c971d7c50f7fc2238c22ce970e5](https://github.com/shingo45endo/rcm2smf/commit/02bfe424c7de2c971d7c50f7fc2238c22ce970e5)
+- 変更: TrackEnd イベントがないままイベント列が終わった場合、残っている note gate を使って Note Off を出し、トラック終端時刻を延長する。
+- Glosa 現状: 明示的な TrackEnd では `st = Math.Max(0, gates.Max())` として gate を消化できる。一方、イベント列が TrackEnd なしで終わる場合は foreach を抜け、その後の残存 gate を閉じる処理がない。
+- upstream の変更は「TrackEnd が存在する場合の処理を置き換える」ものではなく、「明示的な終端イベントがない場合の後処理」を追加するもの。
+
+**暫定評価: 取り込み候補。** RCP2 の track size / end mark 探索、G36 の track size と併せて、ファイル末尾・次トラック境界を誤認しないことをテストする。
+
+### 2.6 ポート判定と SysEx の [ch] 置換
+
+- upstream: [3b54c73ed8f3d4cce4b641ed307a316e190473df](https://github.com/shingo45endo/rcm2smf/commit/3b54c73ed8f3d4cce4b641ed307a316e190473df)
+- 変更:
+  - 単一ポート／複数ポートの判定に、トラックヘッダーだけでなく MIDI_CH イベントも含める。
+  - [ch] 置換はポート内の channel number (0～15) を使う。
+  - 単一ポートの曲では不要な MIDI Port meta event を追加しない。
+- Glosa 現状:
+  - `_spread` はトラックヘッダーの `MidiCh` だけから計算し、イベント列中の MidiChannel 変更を集計しない。
+  - 複数ポート時の [ch] には `midiCh` (0～31) を渡す。既存テスト `OnASongSpreadOverPortsTheChannelInAnExclusiveCountsAcrossThem` は 0～31 の通し番号を期待する。
+  - MIDI_CH イベントで port が変わったときに Port meta event を追加する。
+
+**暫定評価: Glosa の仕様判断が必要。** upstream と Glosa の既存テストが異なる出力を明示的に期待している。既存テストを機械的に書き換えず、[ch] がポート内番号か全ポート通し番号かを Glosa の仕様として決める。MIDI_CH イベントを含むポート使用判定は独立して検証する。
+
+### 2.7 Channel OFF トラックの SysEx
+
+- upstream: [0a72f0e5573162fe284a27ae5308975894b9ca8a](https://github.com/shingo45endo/rcm2smf/commit/0a72f0e5573162fe284a27ae5308975894b9ca8a)
+- 変更: MIDI channel が OFF の場合、ユーザー定義 SysEx、Track Exclusive、Roland/Yamaha parameter 系イベント等の送信・状態更新を抑止する。
+- Glosa 現状: User Exclusive / Track Exclusive は channel が OFF でもテンプレートに [ch] がなければ出力し得る。Roland/Yamaha Base・Device・Parameter も channel OFF を条件にしていない。通常の channel voice event は channel が OFF なら出力しない。
+- Glosa の既存テスト `AnExclusiveOnATrackWithNoChannelIsSentUnlessItNamesTheChannel` は、channel OFF トラックでも [ch] を含まないユーザー SysExを送信する挙動を明示的に期待している。
+
+**暫定評価: Glosa の仕様判断が必要。** 既存テストが意図的な挙動を固定している。SysEx は MIDI channel voice message ではないため、channel OFF が SysEx 全般を禁止する仕様かどうかを別途決める必要がある。upstream に合わせる場合も、既存のユーザー定義 SysEx の互換性を評価する。
+
+### 2.8 7-bit 範囲外データの扱い
+
+- upstream: [3b31ccbb4236e159d2c9dc15ca7614fb9f1077c2](https://github.com/shingo45endo/rcm2smf/commit/3b31ccbb4236e159d2c9dc15ca7614fb9f1077c2)
+- 変更: `ignoreOutOfRange` 設定が有効な場合、範囲外値を 7-bit mask して警告し、イベントを維持する。設定が無効な場合は従来どおりエラーにする。ノート velocity が mask 後に 0 になった場合は Note On を出さない。
+- Glosa 現状: `Seven(...)` が false の場合、該当 MIDI / SysEx イベントを出力しない。変換全体を止めずイベント単位で破棄する設計。
+
+**暫定評価: Glosa のエラー処理ポリシー判断が必要。** upstream の変更は常時 mask する仕様ではなく、設定に依存する。Glosa に同等の設定がない状態で mask を導入すると、壊れた入力を別の有効値に変えてしまう。現行の破棄方針を維持するか、strict / permissive の選択肢を設けるかを決める。
+
+## 3. §9.1に記載された機能差
+
+以下は単一コミットの小さな修正ではなく、Glosa の内部モデルや SMF 出力機能に関係する。
+
+| 項目 | Glosa 現状の確認 | 暫定評価 |
+|---|---|---|
+| RCP ヘッダーの初期拍子 | Song に拍子分子・分母を保持せず、SMF conductor track に Time Signature meta event を出力していない | 機能追加候補。RCP2/G36 のヘッダー位置・既定値を確認してモデルから追加 |
+| MusicKey | 現状は step time を 0 にするだけで Key Signature meta event を出力しない | 機能追加候補。イベント値の意味と SMF key signature への変換規則を確認 |
+| ExternalCommand / KeyScan | 変換結果にメタ情報として保持していない | 情報保持の要件次第。通常の演奏イベントとは分ける |
+| UserPrg (0xE0) | 現行 Cmd 定義・変換 switch に専用処理がない | イベントの意味を確認するまで Program Change と同一視しない |
+| 追加ヘッダー情報（bus mode、rhythm assign、SMPTE offset、locate 等） | Song 内に対応する保持フィールドが見当たらない | MIDI 変換に必要な情報かを個別判断。直ちに全項目を移植しない |
+
+## 4. Glosa に同等処理があると監査記録で判断された項目
+
+既存監査記録 §9.1 では次の項目を同等実装ありとしている。今回の差分取り込み対象からは一旦除外し、必要になった場合のみテストで再確認する。
+
+- テンポ変換テーブル（GlideSteps / upstream gradSteps）
+- 負の tick の 0 補正
+- ノート開始時の channel / port を保持して Note Off を同じ場所へ出す処理
+
+## 5. 現時点の総合分類
+
+| 分類 | 対象 |
+|---|---|
+| 優先して具体的なテストを作る | D1/D2、未知イベント Step Time、BankPrg/BankPrgL、TrackEnd なしの残存ノート |
+| 仕様根拠を確認してから判断 | Key Pressure の移調・オクターブ折り返し |
+| Glosa の既存仕様を明文化してから判断 | [ch] / Port 判定、Channel OFF 時の SysEx、7-bit 範囲外データ |
+| 機能追加として別タスク化 | Time Signature、MusicKey、ExternalCommand / KeyScan、UserPrg、追加ヘッダー情報 |
+| 同等実装ありとして保留 | テンポ変換テーブル、負の tick 補正、Note Off の channel / port 保持 |
+
+## 6. 次の調査・検証手順
+
+1. D1/D2 について、RCP2 と G36 の双方で同じイベント列を作り、D0/D1/D2/D3 の state 更新と出力 SysEx byte 列をテストする。
+2. Recomposer 98 の独立解析資料および実際の RCP/G36 ファイルを照合し、D1/D2 の意味を upstream とは別の根拠でも確認する。
+3. 未知イベント Step Time、Bank Select、TrackEnd なしの Note Off について、最小 fixture を追加し、upstream の出力と比較する。
+4. Key Pressure の折り返し規則を実機・公式プレイヤーの挙動、または信頼できる既知ファイルで確認する。
+5. [ch]、Channel OFF SysEx、範囲外データは、現行テストが表す Glosa の仕様意図を確認して採否を決める。
+6. 機能差は小修正に混ぜず、必要なものを独立した設計・テスト課題にする。
+
+## 7. 調査上の制約・未確認事項
+
+- 現時点の確認は GitHub 上のソース、upstream commit diff、Glosa の現行実装・テストによる静的調査。
+- 実際の RCP / G36 ファイルを用いた rcm2smf と Glosa のバイト単位比較は未実施。
+- Recomposer の全バージョンで同じイベント定義であることは未証明。
+- D1/D2 の現行テストは RCP2 fixture であり、G36 の回帰テストが必要。
+- ここに記載した暫定評価は、実データ・テスト実行後に更新する。
