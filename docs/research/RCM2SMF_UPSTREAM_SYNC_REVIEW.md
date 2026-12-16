@@ -305,3 +305,64 @@ upstream のイベント表を形式別に再確認したところ、先の「0x
 ### 11.6 upstream イベント表の形式差に関する訂正
 
 追加で `EVENT_MCP` と `EVENT_RCP` の定義を照合した。CMU_800（`0xF9`）は `EVENT_MCP` 側の定義であり、RCP/G36 の変換では `EVENT_RCP` を使う。RCP/G36 の `0xC4` は定義表に存在せず、未知イベントとして default に入る。よって Glosa の既存 `0xC4` テストと upstream の未知イベント修正は、同じイベントIDを比較している。前項の記述をこの内容に訂正する。
+
+
+## 12. RCP2 / G36 の最小テストデータ生成経路を確認（2026-12-17）
+
+### 12.1 RcpBuilder のレコード配置
+
+tests/Glosa.Tests/RcpBuilder.cs を読み、テスト用ファイルの実際のバイト配置を確認した。
+
+| 項目 | RCP2 | G36 |
+|---|---|---|
+| ヘッダー長 | 0x586 | 0xC98 |
+| トラックヘッダー長 | 44 byte | 46 byte |
+| トラックサイズ | 先頭2 byte、little-endian UInt16 | 先頭4 byte、little-endian UInt32 |
+| イベント長 | 4 byte | 6 byte |
+| イベントの並び | command, ST, GT, velocity | command, velocity, ST low/high, GT low/high |
+| トラックサイズの範囲 | header + body | header + body |
+
+G36 のイベントは BuildG36() で [cmd, vel, stLo, stHi, gtLo, gtHi] として直列化される。upstream の convertEvent6byte() は command byte を維持し、ST/GT を little-endian 16-bit として読み、velocity を末尾に戻す。したがって D1/D2 の識別テストを RCP2/G36 で同じ意味のイベント列として作るための生成経路は既存 Builder に存在する。
+
+### 12.2 終端イベントを省略したテスト fixture は生成可能
+
+RcpTrack.End() は 0xFE を追加するだけであり、BuildRcp() / BuildG36() は各トラックの Items を順番に直列化している。したがって .End() を呼ばない fixture 自体は生成でき、トラックサイズに含まれるイベント列がそこで終わる構造になる。
+
+これは upstream の「TrackEnd がない場合の残存 Note Off」処理を検証する最小ケースを作れることを示す。ただし、Glosa の parser がそのような終端をどのように受け取るか、変換結果がどうなるかはテスト未実行であり、別途確認が必要。
+
+### 12.3 未知イベント 0xC4 は RCP2/G36 共通の比較ケース
+
+upstream EVENT_RCP では C0～C3、C5～CF が定義され、C4 は定義されていない。convertRcmToSeq のデバイス SysEx 分岐も C0～CF のうち C4 を明示的に除外している。従って C4 は RCP/G36 のイベント表における未定義 ID として default 処理へ進む。
+
+一方、MCP の別イベント表 EVENT_MCP では CMU-800 が F9 と定義されている。RCP/G36 は EVENT_RCP を使うため、MCP の CMU-800 定義を RCP/G36 の C4 に当てはめてはならない。
+
+upstream の変換 default は cmd >= 0xF0 の場合だけ st = 0 にし、F0 未満の未知イベントでは ST を維持する。従って C4 / ST=48 / 次の Note On という既存ケースでは、upstream の次ノート tick は 48 になる。一方、Glosa の現行テストは tick 0 を期待する。これは同一入力に対する明確な差分である。
+
+### 12.4 既存テストのカバレッジと未実施のテスト案
+
+確認した既存テストでは次の状況だった。
+
+- PressureAndProgramsGoToTheTracksChannel(bool g36) は RCP2/G36 両方で実行されるが、BankPrgL (E1) のみを使い、CC#32 と Program Change の2イベントを期待する。
+- BankPrg (E2) の MSB ケース、MSB/LSB の両方を送る期待値は未確認。
+- Key Pressure の既存ケースは keyShift=0 であり、移調時の差分を検出しない。
+- Yamaha D1/D2 の既存ケースは new RcpBuilder() のみで、G36 の同等ケースはない。
+- RcpBuilder は G36 の 6-byte record と RCP2 の 4-byte record を生成できるため、これらの差分を追加コードなしでテストケース化できる。
+
+今後の最小マトリクス案:
+
+1. D0/D2/D1/D3 の順で Yamaha base/device/parameter/XG parameter を設定・出力し、SysEx の全 byte を比較する（RCP2 と G36 の両方）。
+2. C4 の ST=48 の後に Note On を置き、tick 48 になるかを比較する（RCP2 と G36 の両方）。
+3. .End() を省略し、Gate の残る Note On の Note Off とトラック終端 tick を比較する。
+4. E2 と E1 をそれぞれ単独・連続で置き、CC#0 / CC#32 / Program Change の順序と値を比較する。
+5. KeyShift を設定した Key Pressure で、upstream の移調・折り返し規則と Glosa の通常ノート処理の差を分離して検証する。
+
+上記はテスト設計であり、まだ実装・テスト実行はしていない。
+
+### 12.5 この段階の確認結果
+
+- **確認済み:** RcpBuilder は RCP2/G36 の双方で、テスト対象の最小イベント列を生成できる。
+- **確認済み:** G36 の command byte はイベント先頭に残り、ST/GT/velocity の並びだけが RCP2 と異なる。
+- **確認済み:** TrackEnd を含めないファイルを Builder で生成可能。
+- **確認済み:** RCP/G36 の C4 は upstream イベント表に未定義で、F0 未満の未知イベントとして ST を保持する。
+- **未確認:** 上記 fixture を実際に Glosa parser/converter に通した際の挙動、および upstream との SMF byte-level 差分。
+- **未実施:** 製品コード・テストコードの変更、テスト実行、実機・公式プレイヤーでの確認。
