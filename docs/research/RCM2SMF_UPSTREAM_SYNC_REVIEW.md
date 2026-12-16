@@ -278,9 +278,9 @@ upstream の `rcm_converter.js` は default 分岐で、command が `0xF0` 以�
 
 Glosa の既存テスト `ACommandRecomposerDoesNotDefineSendsNothingAndTakesNoTime` は、`0xC4` を Step Time 48 で挿入し、その後の Note On が tick 0 であることを期待している。
 
-ただし upstream では `0xC4` は単なる未知イベントではなく、`CMU_800` として個別に認識され、未サポート警告を出す分岐がある。その分岐では Step Time をゼロにしていない。よって、この既存テストは upstream と異なる時刻ポリシーを明示的に固定している。
+upstream のイベント表を形式別に再確認したところ、先の「0xC4 は CMU_800」という説明は誤りだった。RCP 用 `EVENT_RCP` では `0xC4` は定義されておらず、default（未知イベント）に入る。MCP 用 `EVENT_MCP` では `CMU_800` は `0xF9` だが、RCP/G36 変換では `EVENT_RCP` が選択されるため、この対応を RCP の `0xC4` に当てはめてはいけない。したがって RCP の `0xC4` は upstream でも未知イベントであり、コミット `c845e96` の変更により Step Time が保持される。Glosa は `0xC4` を default で `st=0` にするため、既存テストは upstream と異なる時刻ポリシーを明示的に固定している。
 
-この差は「未知イベントを何も出力しない」ことと「未知／未サポートイベントの Step Time を進めない」ことを同じ扱いにしている点にある。イベントの MIDI 出力を抑制しても、時間を進めるかどうかは別の判断として扱う必要がある。
+この差は「未知イベントを何も出力しない」ことと「未知イベントの Step Time を進めない」ことを同じ扱いにしている点にある。イベントの MIDI 出力を抑制しても、時間を進めるかどうかは別の判断として扱う必要がある。
 
 ### 11.3 既存テスト範囲の確認
 
@@ -300,3 +300,8 @@ Glosa の既存テスト `ACommandRecomposerDoesNotDefineSendsNothingAndTakesNoT
 ### 11.5 訂正・精密化
 
 前節 10.1 では「Writer 側の未知イベント処理と時刻更新を追加確認」としていたが、この追跡で Glosa が未知コマンドの Step Time をゼロにすることまで確認できた。したがって本項で差分を確定する。なお upstream の「未知イベント」処理と `CMU_800` の個別処理は区別する。
+
+
+### 11.6 upstream イベント表の形式差に関する訂正
+
+追加で `EVENT_MCP` と `EVENT_RCP` の定義を照合した。CMU_800（`0xF9`）は `EVENT_MCP` 側の定義であり、RCP/G36 の変換では `EVENT_RCP` を使う。RCP/G36 の `0xC4` は定義表に存在せず、未知イベントとして default に入る。よって Glosa の既存 `0xC4` テストと upstream の未知イベント修正は、同じイベントIDを比較している。前項の記述をこの内容に訂正する。
