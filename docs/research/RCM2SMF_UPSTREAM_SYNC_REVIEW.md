@@ -1213,3 +1213,95 @@ Glosa conductor body:
 - upstream rcm_converter.js（固定コミット）— RCP2/G36 header parsing、conductor initialization、addTempoEvents、convertKeySignature、makeMetaTimeSignature、makeMetaTempo
 - Glosa src/Glosa.Core/Rcp/RcpConverter.cs — Song、ReadRcp2、ReadRcp3、Writer.Build、AddTempoChanges
 - Glosa tests/Glosa.Tests/RcpBuilder.cs — RCP2/G36 header defaults
+
+
+## 23. Key Signature の全値変換と Header Key / Track KeyShift の区別（2026-12-17）
+
+### 23.1 Header Key byte の読み取り位置
+
+upstream parser は RCP2 / G36 とも Header Key byte を必ず読み取り、rcm.header.key に格納する。
+- RCP2: offset 0x1C4（1 byte）
+- G36: offset 0x210（1 byte）
+
+RCP2/G36 の convertRcmToSeq は header に key property が存在すれば Key Signature meta event を追加する。両parserは property を常に設定するため、通常のRCP2/G36では Key Signature event が常に生成対象になる。Key byte 0 は C major を意味する。
+
+Glosa ReadRcp2 / ReadRcp3 はこれらの offset を読み取らず、Song に Header Key を保持しない。Writer に Key Signature meta event の生成処理もない。Section 22で記録した欠落は、Key byteがゼロの既定fixtureだけでなく、RCP2/G36のHeader Key全般に及ぶ。
+
+### 23.2 upstream の変換式
+
+upstream convertKeySignature(value) は次の式を使う。
+
+- tmp = value & 0x0F
+- sf = tmp < 8 ? tmp : 8 - tmp
+- mi = (value & 0x10) === 0 ? 0 : 1
+- 出力: FF 59 02 (sfを符号付き1 byte化) mi
+
+SMF Key Signature meta event の sf は -7..+7 の五度圏調号数、mi は 0=major / 1=minor。下位4 bitの値は次のように変換される。
+
+| Header Key 下位4 bit | sf | Major | Minor |
+|---:|---:|---|---|
+| 0x0 | 0 | C major | A minor |
+| 0x1 | +1 | G major | E minor |
+| 0x2 | +2 | D major | B minor |
+| 0x3 | +3 | A major | F# minor |
+| 0x4 | +4 | E major | C# minor |
+| 0x5 | +5 | B major | G# minor |
+| 0x6 | +6 | F# major | D# minor |
+| 0x7 | +7 | C# major | A# minor |
+| 0x8 | 0 | C major | A minor |
+| 0x9 | -1 | F major | D minor |
+| 0xA | -2 | Bb major | G minor |
+| 0xB | -3 | Eb major | C minor |
+| 0xC | -4 | Ab major | F minor |
+| 0xD | -5 | Db major | Bb minor |
+| 0xE | -6 | Gb major | Eb minor |
+| 0xF | -7 | Cb major | Ab minor |
+
+bit 4が1ならminor、0ならmajor。bit 5～7は式で参照されないため無視される。したがって、全256 byte値は下位5 bitだけで16個のsf/mi組合せへ畳み込まれる。式中のsf範囲は常に-7..+7に収まり、入力byteの上位bitによる追加検証・拒否は行われない（console.assertは整数性とsf範囲を確認するだけ）。
+
+例:
+- Header Key 0x00 → `00 FF 59 02 00 00`（C major）
+- Header Key 0x10 → `00 FF 59 02 00 01`（A minor）
+- Header Key 0x07 → `00 FF 59 02 07 00`（C# major）
+- Header Key 0x0F → `00 FF 59 02 F9 00`（Cb major、sf=-7）
+- Header Key 0xFF → 下位5 bitが0x1Fなので `00 FF 59 02 F9 01`（Cb minor）。上位bitは無視される。
+
+### 23.3 Header Key と Track KeyShift は別フィールド
+
+upstream RCP2 parser:
+- Header Key: rcm.header.key = header byte 0x1C4
+- Track KeyShift: track.keyShift = track header byte +5
+
+upstream G36 parser:
+- Header Key: rcm.header.key = header byte 0x210
+- Track KeyShift: track.keyShift = track header byte +7
+
+Glosa RcpBuilderも別々に設定する。
+- RCP2 Header Key: builder側で既定ゼロ。今回確認したBuilder APIにHeader Key設定プロパティはない。
+- G36 Header Key: 同じく既定ゼロで、Builder APIにHeader Key設定プロパティはない。
+- RCP2 Track KeyShift: Track(..., keyShift: ...) がtrack header +5へ書き込まれる。
+- G36 Track KeyShift: Track(..., keyShift: ...) がtrack header +7へ書き込まれる。
+
+Glosa parser は Track KeyShift を読み取り、WriterはPlayBiasと組み合わせてノート番号を移調する。これはHeader KeyからKey Signature meta eventを作る処理とは別の機能である。Glosaの既存テスト KeyShiftAndPlayBiasMoveNotesButNotARhythmTrack は、Track KeyShiftとPlayBiasによるノート移調を検証しているが、Header Key Signatureを検証するものではない。
+
+### 23.4 MCPからRCPへの変換との境界
+
+upstream parseMcp内にはMCP固有のKey番号（C-B major 0-11、Am-G#m 12-23、異名同音の追加値24-29）をRCP Key byteへ変換する convertKeyMcpToRcp がある。これはMCP入力をRCP相当のKey表現へ正規化する処理であり、RCP2/G36 Header Key byteをSMF Key Signatureへ変換する convertKeySignature とは別段階・別関数である。MCPのキー番号をRCP2/G36 Header Key byteとして直接解釈してはならない。
+
+### 23.5 確度・未解決事項
+
+- **確認済み（upstream source）:** RCP2 offset 0x1C4 / G36 offset 0x210 のHeader Key byteを読み取る。
+- **確認済み（upstream source）:** RCP2/G36ではHeader Key propertyが常に設定され、Key Signature meta eventを生成する。
+- **確認済み（upstream source）:** 下位4 bitからsf=-7..+7、bit 4からmajor/minorを決定し、bit 5～7は無視する。
+- **確認済み（Glosa source）:** Header Keyは読み取らず、Songにも保持せず、Key Signature meta eventも出力しない。
+- **確認済み（Glosa source / tests）:** Track KeyShiftとPlayBiasは別途ノート番号へ適用される。既存テストはこの移調経路を対象にする。
+- **静的導出:** 表の全16パターンと代表byte列はconvertKeySignature式から導出。upstream converter実行結果ではない。
+- **未確認:** 各RCP2/G36アプリケーションがHeader Key byteの全値をどのようにUI表示・保存するか。upstream変換式の機械的対応が、すべての作成ソフトの意味づけと一致するかは別途検証が必要。
+- **未確認:** Header Key byteのbit 5～7が実ファイルで予約値なのか、単にupstreamが無視しているのか。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream rcm_converter.js（固定commit）— parseRcp、parseG36、convertKeySignature、convertKeyMcpToRcp
+- Glosa src/Glosa.Core/Rcp/RcpConverter.cs — ReadRcp2、ReadRcp3、Track.KeyShift、Writerのノート移調
+- Glosa tests/Glosa.Tests/RcpBuilder.cs — RCP2/G36 Track KeyShift header offsets
+- Glosa tests/Glosa.Tests/RcpConverterTests.cs — KeyShiftAndPlayBiasMoveNotesButNotARhythmTrack
