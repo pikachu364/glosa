@@ -220,3 +220,47 @@ Glosa の `AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise` は `new 
 - **確認済み:** Glosa の現行定義と既存 D1/D2 テストは逆の意味付けで、既存テストは RCP2 のみ。
 - **未確認:** Recomposer の全バージョン・全書き出し経路で D1/D2 が同じ意味か、実ファイルや公式プレイヤーでの照合。
 - **次の検証:** 同じイベント列を RCP2 と G36 の両方で生成し、Glosa と upstream の SMF SysEx をバイト単位で比較する。実装変更はその結果とユーザー承認の後に行う。
+
+
+## 10. 主要な変換差分のコード照合（2026-12-17）
+
+upstream の各修正コミット差分と、Glosa の現在の Writer 実装を対応付けて再確認した。以下は静的コード照合であり、実ファイルによる出力比較やテスト実行の結果ではない。
+
+### 10.1 未知イベントの Step Time
+
+upstream [c845e96](https://github.com/shingo45endo/rcm2smf/commit/c845e963b0ceb17bb0cbce3c233bf787af2c6b9a) は、未知イベントでも command が `0xF0` 未満なら Step Time を保持する。イベントが `0xF0` 以上の場合に限り `st=0` とする。
+
+Glosa の現行 Writer は、未知イベントを Unrolled に保持した後、Writer 側で未知コマンドをどう処理するかの確認が必要。既存コードの Unrolled default がイベントを捨てずに格納することだけでは、最終 SMF の時刻加算が保証されない。次の確認対象は Writer のイベント switch の default と、その直後の時刻更新処理である。
+
+### 10.2 BankPrg / BankPrgL
+
+upstream [6c48eab](https://github.com/shingo45endo/rcm2smf/commit/6c48eab5579fb3a88446714efb3c265f1e7e9cb5) は、両イベントとも Program Change の前に CC#0 と CC#32 の両方を送る。
+
+- BankPrg: CC#0 = vel、CC#32 = 0、Program = gt
+- BankPrgL: CC#0 = 0、CC#32 = vel、Program = gt
+
+Glosa は現在、BankPrg と BankPrgL を同じ分岐で処理し、該当する CC を片方だけ出力してから Program Change を送る。これは upstream と明確な出力差がある。既存 MIDI 機器との互換性を含め、両イベントの期待出力を分けたテスト候補とする。
+
+### 10.3 Key Pressure の移調
+
+upstream [9b4dab3](https://github.com/shingo45endo/rcm2smf/commit/9b4dab39b7bd53e8b816f237c15fa98954076a8) は Polyphonic Key Pressure の note number に track の keyShift を加え、範囲外の場合はオクターブ単位で折り返す。
+
+Glosa の現行 Writer は Key Pressure の note number に keyShift を適用せず、そのまま出力する。したがって差分は「折り返し方」だけではなく、通常範囲内でも移調が適用されるかどうかに及ぶ。仕様根拠を追加確認したうえで、通常範囲内の移調と上下限を超える場合の折り返しを分けて検証する。
+
+### 10.4 TrackEnd がない場合のノート終了
+
+upstream [02bfe42](https://github.com/shingo45endo/rcm2smf/commit/02bfe424c7de2c971d7c50f7fc2238c22ce970e5) は、イベント列を処理し終えた後にも残っているノートを、残り Gate Time に従って Note Off し、SMF の End of Track を後ろへ延ばす。
+
+Glosa は明示的な TrackEnd を処理する分岐を持つが、イベント列が TrackEnd なしで終わった場合に、Writer のループ後で残存ノートを閉じる処理は確認できていない。よって upstream と同種の欠落が起きる可能性が高い。通常の TrackEnd があるケースと、TrackEnd が欠落したケースを分離したテスト候補とする。
+
+### 10.5 優先順位の更新
+
+このコード照合に基づき、実装差が具体的に確認できた項目を次のように整理する。
+
+1. D1/D2: イベント ID の解釈が逆。RCP2 と G36 の両形式での確認が必要。
+2. BankPrg / BankPrgL: Bank Select の2 CC 出力が不足。
+3. Key Pressure: keyShift が適用されていない。折り返し方針は別途根拠確認。
+4. TrackEnd 欠落: ループ後の残存ノート終了処理が見当たらない。
+5. Unknown event Step Time: Writer 側の未知イベント処理と時刻更新を追加確認する。
+
+この優先順位は実装差の確認度に基づくもので、修正採用の承認や仕様判断を意味しない。
