@@ -1616,3 +1616,92 @@ Glosaの再生機能にはPort Map設定に応じて曲開始前に出力機器�
 - upstream rcm_ctrl_converter.js（固定commit）— convertMtdToSysEx、convertCm6ToSysEx、convertGsdToSysEx、isSysExRedundant
 - Glosa src/Glosa.Core/Rcp/RcpConverter.cs — ToSmf、ReadRcp2、ReadRcp3、Writer.Build、UserExclusive/TrackExclusive処理
 - Glosa README.md — Port Mapによる曲開始前Resetの説明
+
+
+## 27. CM6/MTD/GSD制御ファイルのSysEx展開と初期値フィルター（2026-12-17）
+
+### 27.1 CM6 / MTDから生成するMT-32系SysEx
+
+固定upstream commit `e7970973908ae2e49a64754a61fb1c395279f586` の `rcm_ctrl_converter.js` は、MTDとCM6で異なるファイル内offsetを使い、Roland model ID `0x16`（MT-32/CM-64系）のDT1 SysExへ展開する。
+
+| 項目 | MTD | CM6 |
+|---|---:|---:|
+| 必要最小ファイル長 | 0x4FE0 | 0x5843 |
+| System Area | 0x0080 / 0x17 bytes | 0x0080 / 0x17 bytes |
+| Patch Temporary Area | 0x00A0 / 0x90 bytes | 0x00A0 / 0x90 bytes |
+| Rhythm Setup Temporary | 0x0130 / 0x100 bytes | 0x0130 / 0x100 bytes |
+| 追加Rhythm Setup | なし | 0x0230 / 0x54 bytes |
+| Timbre Temporary | 0x0230 / 8×0xF6 bytes | 0x0284 / 8×0xF6 bytes |
+| Timbre Memory | 0x0FE0 / 64×0xF6 bytes | 0x0E34 / 64×0xF6 bytes |
+| Patch Memory | 0x09E0 / 8×0x80 bytes | 0x0A34 / 8×0x80 bytes |
+| PCM領域 | なし | あり |
+
+生成数をコードのpush/loopから数えると、MTDは83 SysEx、CM6は102 SysEx。CM6のPCM領域はPatch Temporary 1、Patch Memory 16、System Area 1の計18 SysExを追加する。MTDの `UserPatch` offset `0x0DE0` はpos定義に存在するが、このconverter内で参照されず、SysEx出力にも使われていない。
+
+ファイル検査では、先頭の `COME ON MUSIC`、識別位置の `R `、機種文字列 `MT-32` または `CM-64`、および最小長を確認する。不一致ならnullを返す。CM6/MTDを識別するための別々のsignature文字列ではなく、両方に共通の機種名検査を使う。
+
+### 27.2 GSD / GSD2から生成するGS SysEx
+
+`convertGsdToSysEx` はGSDとGSD2の双方に使われる同じ変換関数。最小長は `0x0A71` bytes。先頭の `COME ON MUSIC` と `GS CONTROL 1.0` を検査し、Roland model ID `0x42` のDT1へ変換する。
+
+生成項目:
+- Master Tune: 1 SysEx（4 bytes）。
+- Master Volume / Master Key Shift / Master Panpot: 3 SysEx。
+- Reverb: 7 SysEx。
+- Chorus: 8 SysEx。
+- Voice Reserve: 1 SysEx（複数offsetから16値を集約）。
+- 16 PartのPatch Parameter: 各Partを224 nibbleへ変換し、128 nibbleずつ2 packetに分割するため32 SysEx。
+- 2 Drum Setup: 各SetupからLevel / Panpot / Reverb / Chorusを上下64値に分けて各2 packetにし、計16 SysEx。
+
+合計68 SysEx。Patch ParameterではTone Number、受信スイッチ、MIDI channel、Mono/Poly等、Key Shift、Part Level/Pan、各種Send/Controller/Destination Controllerをnibble化する。GSDの元データ順と異なるRx switch offset順を明示的に並べ替える処理がある。コメント上、Master Fine Tune / Master Course Tuningは未実装（universal SysEx追加の必要性を疑問として残している）。
+
+### 27.3 DT1生成とchecksum
+
+MT-32系とGS系の生成共通処理は次の構造:
+- `F0 41 10 model 12 addrH addrM addrL data... checksum F7`
+- checksum = `(0x80 - (sum(address bytes + data bytes) & 0x7F)) & 0x7F`
+
+したがって変換結果はRoland DT1形式で、各data byte群に対してchecksumを計算している。GSD Patch Parameterは1 Partにつき2 packetに分割され、2 packet目はaddress middleを1増やす。CM6/MTDは各領域を指定addressへ割り当て、領域単位でpacketを生成する。
+
+### 27.4 isSysExRedundantの判定条件
+
+`isSysExRedundant(bytes)` は次の順に判定する。
+
+1. 引数がF0開始・F7終端でなければ例外。
+2. lengthが10以下ならredundantではない（false）。
+3. Manufacturer IDがRoland `0x41`、Device IDが`0x10`、CommandがDT1 `0x12` でなければ対象外（false）。
+4. address 3 byteのいずれかが7-bit範囲外なら対象外（false）。
+5. checksumが不正ならredundant（true）として除外。
+6. model IDに初期値テーブルがなければfalse。
+7. addressHに対応するpageがなければfalse。
+8. `index=(addrM<<7)|addrL` からpayload長分の初期値を取り出す。テーブルから得た長さがpayload長と一致しなければfalse。
+9. payloadの全byteが初期値と一致すればtrue。1 byteでも異なればfalse。
+
+初期値テーブルはMT-32/CM-64 model `0x16` と、GS（SC-55 after GS reset）model `0x42` を持つ。GS Part Parameterは、Part 1～16のRx ChannelやMode等の初期値を生成している。テーブルの `0x80` は「そのaddressは比較対象として定義しない」領域を示すための値で、通常の7-bit SysEx data byteとは一致しない。テーブル値が存在しない範囲やpayload長が一致しない場合は、推測で除外せず保持する。
+
+この最適化は「同じSysExが以前に送られたか」を追跡する重複排除ではない。固定された機種初期状態との一致判定であり、同一内容のDT1でも初期値と一致しなければ保持される。また、checksum不正のRoland DT1は初期値比較を行わず除外される一方、Roland以外や未登録model/addressは保持される。
+
+### 27.5 Glosaとの比較・調査範囲
+
+Glosa READMEのPort Map設定には、Reset対象にチェックされた出力ポートへ、曲開始前に出力機器のReset（GS Reset、XG System On等）を送る機能が記載されている。これは出力先機器の初期化であり、CM6/MTD/GSD/GSD2ファイルを解析して大量のDT1を生成する機能とは別。
+
+今回確認したGlosa `RcpConverter.cs` のRCP/G36変換経路には、CM6/MTD/GSD/GSD2のファイル読込、これらの変換器、機種初期値テーブルを使ったSysEx最適化は見当たらない。GitHubのコード検索でもこれらの識別子に一致する結果は得られなかった。ただしコード検索はインデックス範囲に制約があり得るため、検索結果なしだけでリポジトリ全体に実装が存在しないとは断定しない。
+
+### 27.6 確度・未解決事項
+
+- **確認済み（upstream source）:** MTD/CM6のファイルsignature・最小長・領域offset/length・生成SysEx数（MTD 83、CM6 102）。
+- **確認済み（upstream source）:** GSD/GSD2共通変換の入力検査、GSパラメータ領域、生成数68、Patch Parameterのnibble化と2 packet分割。
+- **確認済み（upstream source）:** DT1のbyte構造とchecksum式。
+- **確認済み（upstream source）:** 初期値テーブル比較、checksum不正DT1の除外、未登録model/addressや長さ不一致を除外しない条件。
+- **確認済み（Glosa README / RcpConverter）:** Port Mapによる曲開始前Resetの説明と、今回確認したRCP変換経路に外部制御ファイル展開がないこと。
+- **静的導出:** SysEx件数はコード上のpushとloop回数から数えたもの。実ファイルをconverterに入力して取得した実行結果ではない。
+- **未確認:** CM6/MTD/GSD/GSD2の実ファイルを使った変換出力と実機再生。特にファイルの機種差・バージョン差に対する互換性。
+- **未確認:** Glosaの他コンポーネントに外部制御ファイルを扱う独立実装が存在するか。READMEとRcpConverter、GitHubコード検索の範囲では確認できていない。
+- **未確認:** 初期値テーブルが対象とする「SC-55 after GS reset」以外のGS機器・バージョンで、同じ省略判定が安全か。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream `rcm_ctrl_converter.js`（固定commit）— `convertMtdToSysEx`、`convertCm6ToSysEx`、`convertGsdToSysEx`、`makeSysEx`、`checkSum`、`initialValues`、`isSysExRedundant`
+- upstream `rcm_converter.js`（固定commit）— GSD/GSD2/CM6/MTD読み込みと制御SysEx最適化の呼び出し
+- Glosa `README.md` — Port MapのReset機能
+- Glosa `src/Glosa.Core/Rcp/RcpConverter.cs` — RCP/G36変換経路
