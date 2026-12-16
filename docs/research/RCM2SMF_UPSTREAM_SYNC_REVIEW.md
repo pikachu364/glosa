@@ -895,3 +895,145 @@ D1/D2 の意味を upstream に合わせた後に実施する。
 - Glosa `RcpBuilder`（第16節で確認した builder layout）
 - Glosa `src/Glosa.Core/Rcp/RcpConverter.cs` の Yamaha cases
 - [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
+
+
+## 20. A/B fixture の完全な RCP2/G36 track layout と SMF chunk 静的導出（2026-12-17）
+
+### 20.1 RcpBuilder が生成するファイル全体の構造
+
+第19節の event payload を、実際の `RcpBuilder.BuildRcp()` / `BuildG36()` の書き込み処理に当てはめた。以下はヘッダー全体のゼロ埋め byte dump ではなく、固定ヘッダー長、track header のフィールド位置、track size、event body を含むファイル構造の確定値である。
+
+| 項目 | RCP2 | G36 |
+|---|---:|---:|
+| 固定 file header 長 | `0x586` = 1414 bytes | `0xC98` = 3224 bytes |
+| track header 長 | 44 bytes | 46 bytes |
+| track size field | track header 先頭、UInt16 LE | track header 先頭、UInt32 LE |
+| track size の意味 | header + event body | header + event body |
+| channel byte | track header +4 | track header +6 |
+| track number byte | track header +2 | track header +4 |
+| event 長 | 4 bytes | 6 bytes |
+
+RCP2 の channel OFF は track header byte offset `+4 = FF`。G36 は `+6 = FF`。どちらも parser が signed byte として読むと `-1` になる。G36 固定ヘッダーには track count が offset `0x208`（UInt16 LE）、TimeBase が `0x20A`、Tempo が `0x20C` に置かれる。RCP2 builder は固定ヘッダー後に track header/body を順次追加する。
+
+### 20.2 A/B fixture のファイル長と track size
+
+A・B とも、イベントは3つの通常イベント＋TrackEnd FE の合計4件。Step Time はすべて0。
+
+| ケース | 形式 | event body 長 | track size (header込み) | file 全体の長さ |
+|---|---|---:|---:|---:|
+| A | RCP2 | 16 bytes | 60 = `0x003C` | 1474 = `0x5C2` |
+| A | G36 | 24 bytes | 70 = `0x00000046` | 3294 = `0xCDE` |
+| B | RCP2 | 16 bytes | 60 = `0x003C` | 1474 = `0x5C2` |
+| B | G36 | 24 bytes | 70 = `0x00000046` | 3294 = `0xCDE` |
+
+従って track size field の byte 値は RCP2 が `3C 00`、G36 が `46 00 00 00`。track header に続く event body は次のとおり。
+
+**ケース A: D0 → E6 → D3 → FE**
+
+- RCP2:
+  `D0 00 02 01 E6 00 01 00 D3 00 40 7F FE 00 00 00`
+- G36:
+  `D0 01 00 00 02 00 E6 00 00 00 01 00 D3 7F 00 00 40 00 FE 00 00 00 00 00`
+
+**ケース B: D3 → E6 → D3 → FE**
+
+- RCP2:
+  `D3 00 40 7F E6 00 01 00 D3 00 40 7F FE 00 00 00`
+- G36:
+  `D3 7F 00 00 40 00 E6 00 00 00 01 00 D3 7F 00 00 40 00 FE 00 00 00 00 00`
+
+FE は RCP/G36 側の track end command であり、SMF の `FF 2F 00` と同じ byte ではない。
+
+### 20.3 A/B で MIDI Port meta event が発生しない理由
+
+Writer は track header の MIDI channel から初期 port を算出する。channel OFF（`midiCh=-1`）では初期 port は0。E6 GT=1 の処理では channel が0になり、GT=1 の port も0。port 変更条件 `port != oldPort` は成立しない。
+
+そのため A/B とも E6 による channel 復帰で MIDI Port meta event（`FF 21 01 00`）は生成されない。これは channel OFF の解除と port 変更が別の状態であることを示す。port A 内の channel 1 に戻るだけなら Port meta は不要。
+
+### 20.4 Glosa が生成する SMF の track 構造
+
+Glosa Writer の Build 経路を確認した結果:
+
+- SMF は format 1。
+- track 0 は conductor track。track name（空文字）、tempo、End-of-Track を持つ。
+- track 1 は RCP の各入力 track に対応する。今回の fixture は1入力 trackなので SMF は合計2 tracks。
+- 通常 track の先頭には track name meta event（`FF 03`）を追加する。今回の track memo は空なので payload length は0。
+- SysEx は `F0` + VLQ(`message.Length - 1`) + message の F0 を除いた残り byte 列として書かれる。
+- 通常 track の `SmfTrack.Encode()` は登録済みイベントを delta time 付きで並べるだけで、End-of-Track meta event を追加しない。
+- conductor track には `FF 2F 00` が明示的に追加される。
+
+今回の初期条件では全イベントが tick 0。よって delta time はすべて `00`。track name meta は `00 FF 03 00`。D3 SysEx は `00 F0 08 43 10 4C 00 00 40 7F F7` となる（F0〜F7 の元メッセージは9 bytes、SMF の F0 event length は F0 を除く8 bytes）。
+
+### 20.5 A/B の SMF event-track byte 列（Glosa のソースからの静的導出）
+
+**ケース A**
+
+upstream と Glosa のどちらも D0 の適用後に D3 を出力する。ただし upstream は OFF 中の D0 を無視し、Glosa は D0 を保持する。今回の D3 は device/model と base を使うが、D0 は base だけを変えるため、両者の SysEx は次のように異なる。
+
+- upstream expected event: `F0 43 10 4C 00 00 40 7F F7`
+- 現行 Glosa expected event: `F0 43 10 4C 02 01 40 7F F7`
+
+Glosa event-track body（track name + SysEx）:
+`00 FF 03 00 00 F0 08 43 10 4C 02 01 40 7F F7`
+
+body length は15 bytes（`0x0F`）。upstream の SysEx payload に置き換えた場合も、track name を含む event-track body length は15 bytes。
+
+**ケース B**
+
+- upstream: OFF 中の最初の D3 を抑止し、E6 復帰後の D3 だけを出力。
+- 現行 Glosa: OFF 中も最初の D3 を出力し、復帰後の D3 も出力。
+
+upstream expected event-track body:
+`00 FF 03 00 00 F0 08 43 10 4C 00 00 40 7F F7`
+
+現行 Glosa event-track body:
+`00 FF 03 00 00 F0 08 43 10 4C 00 00 40 7F F7 00 F0 08 43 10 4C 00 00 40 7F F7`
+
+- upstream body length: 15 bytes（`0x0F`）
+- Glosa body length: 26 bytes（`0x1A`）
+
+### 20.6 SMF header / conductor track の共通部分
+
+RcpBuilder の既定 TimeBase=48、Tempo=120、Title/Memo は空。Glosa の SMF header は次の値になる。
+
+- `MThd` length 6
+- format 1
+- track count 2（conductor + 1 event track）
+- division 48（`00 30`）
+
+header byte 列:
+`4D 54 68 64 00 00 00 06 00 01 00 02 00 30`
+
+conductor track body:
+`00 FF 03 00 00 FF 51 03 07 A1 20 00 FF 2F 00`
+
+- track name: 空（4 bytes）
+- tempo 120 BPM: `07 A1 20` microseconds per quarter note（7 bytes total）
+- End-of-Track: tick 0（4 bytes）
+- conductor body length: 15 bytes（`0x0F`）
+
+従って Glosa の SMF 全体長は次のとおり。
+
+| ケース | event track body | SMF 全体長 |
+|---|---:|---:|
+| A | 15 bytes | 60 bytes |
+| B upstream 相当 | 15 bytes | 60 bytes |
+| B 現行 Glosa | 26 bytes | 71 bytes |
+
+注: upstream の event-track body 全体については、今回は channel OFF の SysEx 件数・byte 列と upstream の SMF chunk writer を確認した。upstream 側の track-name meta の設定内容まで本節の byte 列として断定せず、上記の event-track body は Glosa の完全な静的導出、upstream 欄は track-name を除いた SysEx 出力比較を主眼とする。
+
+### 20.7 結論・確度・未確認事項
+
+- **確認済み（RcpBuilder source）:** RCP2/G36 の固定 header 長、track header 長、channel byte offset、track size の幅と endian、track size が header を含むこと。
+- **確認済み（RcpBuilder sourceからの算術導出）:** A/B の track size と file 全体長。実際に Build() を実行して取得した dump ではない。
+- **確認済み（Glosa Writer source）:** track name meta、port meta の生成条件、SysEx の SMF encoding、conductor EOT、通常 track の EOT 非追加。
+- **確認済み（upstream source）:** SMF chunk writer は track event を delta time 付きで chunk 化し、SysEx は F0 event として出力する。今回の upstream event gating は channel OFF 条件で判定できる。
+- **静的導出:** A/B の SMF event-track body と全体長。実際の `ToSmf` / `RcpConverter.ToSmf` 実行結果ではない。
+- **未確認:** upstream が今回の fixture に対して生成する event-track の track-name meta payload を含む完全な SMF byte 列の突合。
+- **未確認:** RCP2/G36 の完全な fixture を生成して converter に通し、SMF byte 列を比較した実測。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- Glosa `tests/Glosa.Tests/RcpBuilder.cs`（`BuildRcp` / `BuildG36`）
+- Glosa `src/Glosa.Core/Rcp/RcpConverter.cs`（Writer.Build / Convert / SmfTrack）
+- [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
