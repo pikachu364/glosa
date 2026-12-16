@@ -366,3 +366,36 @@ upstream の変換 default は cmd >= 0xF0 の場合だけ st = 0 にし、F0 �
 - **確認済み:** RCP/G36 の C4 は upstream イベント表に未定義で、F0 未満の未知イベントとして ST を保持する。
 - **未確認:** 上記 fixture を実際に Glosa parser/converter に通した際の挙動、および upstream との SMF byte-level 差分。
 - **未実施:** 製品コード・テストコードの変更、テスト実行、実機・公式プレイヤーでの確認。
+
+
+## 13. TrackEnd 欠落 fixture と parser の形式差（2026-12-17）
+
+### 13.1 RCP2 parser の終端再探索
+
+Glosa `RcpConverter.ReadRcp2` と upstream `parseRcp` を照合した。両者とも、トラックサイズから求めた範囲の最終イベント command が `0xFE` または `0xFF` でなければ、トラックヘッダー直後からイベント長単位で走査し、最初の `0xFE` / `0xFF` を含む位置までをトラック終端として扱う。upstream はその実測範囲で size を再計算し、Glosa も同様に end を更新する。
+
+この処理は本来、RCP2 のサイズ欄がオーバーフローした長大トラック等への対応である。TrackEnd を省略した合成 fixture を複数トラックで作ると、後続トラックのデータ中に現れる `0xFE` / `0xFF` まで最初のトラックが取り込む可能性がある。従って RCP2 の TrackEnd 欠落テストは、まず単一トラックに限定し、後続トラック境界を含むケースは別の parser 境界テストとして扱う。
+
+### 13.2 G36 parser はトラックサイズをそのまま使う
+
+Glosa `RcpConverter.ReadRcp3` と upstream `parseG36` は、G36 の UInt32 track size を検証した後、そのサイズで区切られたイベント領域だけを読み取る。RCP2 のように `0xFE` / `0xFF` を探してトラック末尾を再探索する処理は確認できない。
+
+従って G36 では `RcpBuilder(g36: true)` が記録した track size の範囲内にあるイベントだけが対象となる。`.End()` を省略した単一トラック fixture は、Gate が残るイベント列をそのまま converter に渡す目的に適している。
+
+### 13.3 TrackEnd 欠落テストの設計を修正
+
+先の第12節のテスト案を次のように具体化する。
+
+1. RCP2 と G36 を別々に単一トラックで生成し、最後の Note On に Gate を残したまま `.End()` を省略する。
+2. Glosa parser が読み取ったイベント数・最後のイベント command が想定どおりであることを先に確認する。
+3. converter の出力で Note Off tick と End of Track tick を確認する。
+4. 複数トラックで TrackEnd を省略するケースは、RCP2 の終端再探索が後続トラックを巻き込む可能性があるため、別 fixture とし、parser の仕様・安全性を確認する。
+5. upstream も同じ入力を読むため、RCP2 の再探索動作を Glosa 固有の差分と誤認しないよう、両 parser の入力イベント列自体を照合する。
+
+### 13.4 確認結果
+
+- **確認済み:** Glosa と upstream の RCP2 parser は、サイズ欄末尾に EOT がない場合に FE/FF を探索して読み取り範囲を再計算する。
+- **確認済み:** Glosa と upstream の G36 parser は track size の範囲をそのまま読む。
+- **設計上の注意:** TrackEnd 欠落の変換テストは、まず RCP2/G36 それぞれ単一トラックで行う。
+- **未確認:** TrackEnd 欠落を含む複数トラック RCP2 の実ファイルで、実際にどのような境界問題が起きるか。
+- **未実施:** コード・テスト変更、テスト実行、実データ比較。
