@@ -2616,3 +2616,116 @@ SC-88Proの個別Drum Setup Parameter表は、note number rrを`00H..7FH`（0..1
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
 - Section 36/37は履歴として残し、本節でSC-88Proによる補足と解釈の限定を明記。
+
+
+## 39. GSDの2 Drum SetupとSC-88Pro MAP1/MAP2・Drum Setup A/Bのアドレス関係（2026-12-17）
+
+### 39.1 調査目的
+
+Section 38で未解決とした「GSD内の2 Drum SetupがSC-88Proのどのドラムマップ／Dump領域に対応するか」を、Roland公式SC-88Pro Owner's Manualの個別Parameter Transmission、Address Block Map、Bulk Dump表と、upstream `convertGsdToSysEx` の実コードで照合した。
+
+重要な注意：SC-88Proの資料には「MAP1/MAP2」と「Drum Setup A/B」という別の表記がある。名称が似ているため同一視せず、アドレスの各バイトとマニュアル上の定義を分けて扱う。
+
+### 39.2 SC-88ProのMAP1/MAP2定義
+
+Roland公式マニュアルのDrum Setup Parameters（PDF p.200）には次の定義がある。
+
+- `m` = Map number（0 = MAP1、1 = MAP2）
+- `rr` = drum part note number（00h..7Fh、0..127）
+- 個別Parameter addressは `41 mX rr` の形式。
+- `41 m2 rr` = LEVEL
+- `41 m4 rr` = PANPOT
+- `41 m5 rr` = REVERB SEND LEVEL
+- `41 m6 rr` = CHORUS SEND LEVEL
+
+同じマニュアルのPart Parameter表（PDF p.198）では、`40 1x 15` USE FOR RHYTHM PARTの値を0=OFF、1=MAP1、2=MAP2と定義し、異なるPartで最大2つのDrum Mapを同時使用できると説明する。初期設定ではPart 10がMAP1である。
+
+したがってSC-88ProではMAP1/MAP2は明確に2種類のDrum Mapであり、各PartをどちらのMapに割り当てるか設定できる。
+
+### 39.3 Drum Setup A/BはMAP1/MAP2とは別の区分
+
+Roland公式マニュアルのAddress Block Map（PDF p.193）は、個別Parameter Transmissionの領域をPart Group A/BおよびPort A/Bに分けて示す。Part Group AとBは16 Partずつのグループであり、Port A/Bの受信経路とも対応する。SC-88ProのMODE-2では二つの16-Part音源として動作する。
+
+同マニュアルのBulk Dump表（PDF p.205）では、Drum SetupのBulk Dump領域を次のように記載する。
+
+- `49 00 00 - 49 1F 7F`：DRUM SETUP A
+- `59 00 00 - 59 1F 7F`：DRUM SETUP B
+
+さらに、MIDI IN BからParameter Dump Requestを受けた場合はPATCH EXTENSION、SYSTEM/PATCH、DRUM SETUPについてA/Bが逆になると注記される。
+
+ここでのDrum Setup A/Bは、マニュアルのAddress Block MapにあるPart Group A/B側の領域区分である。MAP1/MAP2の番号そのものではない。両者を同一視しない。
+
+### 39.4 upstream GSD converterが実際に生成するアドレス
+
+upstream commit `e7970973908ae2e49a64754a61fb1c395279f586` の `rcm_ctrl_converter.js` では、Drum Setupループは次の構造になっている。
+
+- `i = 0, 1` の2回処理。
+- 入力位置は `0x07D6 + i * 0x14C`。
+- 各Setupから `0x148` bytesを読み取る。
+- 4パラメータ（Level/Panpot/Reverb/Chorus）を取り出し、それぞれ128音配列のnote index 27..108へ配置する。
+- 出力アドレスのmiddle byteには `i * 0x10` を加える。
+- 出力のhigh byteは両方とも `0x49` のまま。
+
+具体的な出力アドレスは次の通り。
+
+| GSD側 | Level | Panpot | Reverb | Chorus |
+|---|---|---|---|---|
+| i=0 | 49 02 / 49 03 | 49 06 / 49 07 | 49 08 / 49 09 | 49 0A / 49 0B |
+| i=1 | 49 12 / 49 13 | 49 16 / 49 17 | 49 18 / 49 19 | 49 1A / 49 1B |
+
+各項目の前半64音・後半64音を2パケットに分割する。MAP2側ではmiddle byteがMAP1側より0x10大きい。
+
+SC-88Pro個別Parameter表ではMAP番号m=0/1がアドレスmiddle byteの0x00/0x10差として表現される（例：`41 m2 rr`）。upstreamのBulk Dump出力でも、同じ0x10差を使って2つのGSD Setupを区別している。
+
+### 39.5 対応関係の結論
+
+**強い対応根拠がある：GSDの2 Setupは、SC-88ProでいうMAP1/MAP2に対応する構成として出力されている。**
+
+根拠：
+
+1. GSD converterは2つのSetupを読む。
+2. 2つ目は、1つ目の出力アドレスに対してmiddle byteを0x10加算する。
+3. SC-88Pro公式個別Parameter表はMap numberを0=MAP1、1=MAP2とし、個別アドレス形式のmiddle byteで区別する。
+4. 公式Part Parameter表はMAP1/MAP2を別々のPartへ割り当て、同時使用できると説明する。
+5. upstreamは2つのGSD Setupをどちらもhigh byte 49h（Drum Setup A側）へ出力しており、59h（Drum Setup B側）へは出力していない。
+
+したがって、**「GSDの2 Setupは49hと59hへ一つずつ出力される」という解釈は誤り**。実際のupstream出力は49h領域内の2つのMap領域（middle byteの0x00系と0x10系）である。
+
+ただし、ここでいう対応は、SC-88Proの公式アドレス構造とupstream出力の静的照合である。実機でGSDを読み込ませた結果やRecomposerの実機動作を観測したものではない。また、SC-55を含むすべてのGS音源がSC-88Proと完全に同じ二Map構造・受信挙動を持つとまでは一般化しない。
+
+### 39.6 Section 38の表現に対する補正
+
+Section 38では「SC-88Proの49h/59hはDRUM SETUP A/B」と記載したが、MAP1/MAP2との対応が未解決のまま残っていた。本節で次のように補足・限定する。
+
+- 49h/59hはSC-88ProのBulk DumpにおけるDrum Setup A/B領域。
+- MAP1/MAP2はDrum Setup ParametersのMap numberであり、個別Parameter addressではmiddle byteの0x00/0x10で区別される。
+- upstream GSD converterは2つのSetupを49h側に出力し、middle byteの0x10差で分ける。
+- 従ってGSDの2 Setupを49h/59hのA/Bと直接対応づけない。
+- 公式マニュアルのBulk Dump表にある「Drum Setup A/B」と、Partごとの「MAP1/MAP2」は、異なるアドレス軸・機能の名称として扱う。
+
+### 39.7 確度・未解決事項
+
+- **確認済み（Roland公式SC-88Pro）:** MAP番号mは0=MAP1、1=MAP2。
+- **確認済み（Roland公式SC-88Pro）:** Drum PartにMAP1/MAP2を割り当てられ、異なるPartで最大2つのDrum Mapを同時使用できる。
+- **確認済み（Roland公式SC-88Pro）:** Drum Setup A/BのBulk Dump領域はそれぞれ49h/59h。
+- **確認済み（upstream pinned source）:** GSDの2 Setupは両方とも49hへ出力され、2つ目はmiddle byteに0x10が加算される。
+- **強い対応推定:** GSDの2 SetupはMAP1/MAP2に対応するよう出力されている。公式Map番号のアドレス差とupstreamの出力差が一致する。
+- **否定できる解釈:** GSD Setup 1=49h、Setup 2=59hという対応づけ。
+- **未確認:** SC-55/SC-55mkIIなど他機種におけるMAP1/MAP2の全パラメータ受信範囲とSC-88Proとの完全一致。
+- **未確認:** GSDファイル仕様の一次資料が、2つのSetupを明示的に「MAP1/MAP2」と命名しているか。
+- **未確認:** 実機でGSDの2 Setupを読み込ませた場合の各Mapへの反映。今回はソースと公式マニュアルの静的照合のみ。
+
+### 39.8 参照資料
+
+- Roland公式SC-88Pro Owner's Manual、Individual Parameter Transmission / Drum Setup Parameters（PDF p.200）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- Roland公式SC-88Pro Owner's Manual、Part Parameters / USE FOR RHYTHM PART（PDF p.198）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- Roland公式SC-88Pro Owner's Manual、Address Block Map（PDF p.193）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- Roland公式SC-88Pro Owner's Manual、Bulk Dump / Parameter Dump（PDF p.205）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- upstream `rcm_ctrl_converter.js` pinned commit `e7970973908ae2e49a64754a61fb1c395279f586`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+
+### 39.9 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
+- Section 38の記述は履歴として残し、本節でMAP1/MAP2とDrum Setup A/Bの区別を明確化。
