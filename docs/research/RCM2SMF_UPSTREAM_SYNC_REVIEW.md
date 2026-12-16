@@ -779,3 +779,119 @@ D1/D2 の意味を upstream に合わせた後に実施する。
 - Glosa `src/Glosa.Core/Rcp/RcpConverter.cs` の `Cmd.MidiChannel` case と Yamaha cases
 - Glosa `tests/Glosa.Tests/RcpConverterTests.cs` の channel change tests
 - [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
+
+
+## 19. Yamaha channel OFF A〜D の RCP2/G36 byte-level テストベクター（2026-12-17）
+
+### 19.1 byte layout と前提
+
+本節は第18.3節の A〜D を、RcpBuilder の論理呼び出しとイベント byte 列に展開したテスト設計メモである。**完全な RCP2/G36 ファイル全体の hex dump ではなく、track header の channel OFF 設定と event payload を分けて記載する。** header のサイズ・track size・イベント byte layout は第16節の確認結果に従う。
+
+- 共通 header 条件: track header の MIDI channel は OFF。Glosa parser が読む値は `MidiCh == -1`（header の channel byte は `FF`）。
+- 各イベントの Step Time は 0。
+- RCP2 event: `[command, ST, GT, velocity]`（4 bytes）。
+- G36 event: `[command, velocity, ST-low, ST-high, GT-low, GT-high]`（6 bytes）。
+- E6 GT=1 は channel 1（内部 channel index 0）、port A。
+- 以下の SysEx は MIDI track に出る F0〜F7 の byte 列。MIDI Port meta event 等の付随イベントは比較対象から除外する。
+
+### 19.2 A〜D 共通 event byte 対応表
+
+| 論理イベント | RCP2 payload | G36 payload |
+|---|---|---|
+| D0 GT=02, velocity=01（Base 02 01） | `D0 00 02 01` | `D0 01 00 00 02 00` |
+| D2 GT=11, velocity=4C（Device/Model 11 4C） | `D2 00 11 4C` | `D2 4C 00 00 11 00` |
+| D1 GT=00, velocity=05（Parameter 00 05） | `D1 00 00 05` | `D1 05 00 00 00 00` |
+| D3 GT=40, velocity=7F（XG Parameter 40 7F） | `D3 00 40 7F` | `D3 7F 00 00 40 00` |
+| E6 GT=01（channel 1 に復帰） | `E6 00 01 00` | `E6 00 00 00 01 00` |
+
+### 19.3 ケース A — OFF 中の D0 state 更新
+
+論理イベント列（track header channel OFF）:
+
+`D0(02,01) → E6(01) → D3(40,7F) → TrackEnd`
+
+- RCP2 payload: `D0 00 02 01 E6 00 01 00 D3 00 40 7F`
+- G36 payload: `D0 01 00 00 02 00 E6 00 00 00 01 00 D3 7F 00 00 40 00`
+
+期待 SysEx:
+
+| 実装 | 出力 |
+|---|---|
+| upstream | `F0 43 10 4C 00 00 40 7F F7` |
+| 現行 Glosa（静的予測） | `F0 43 10 4C 02 01 40 7F F7` |
+
+理由: upstream は OFF 中の D0 を無視し、既定 Base `00 00` のまま。Glosa は OFF 中も D0 state を `02 01` に更新する。D1/D2 ID 差を使わず Base state gating のみを検査できる。
+
+### 19.4 ケース B — OFF 中の D3 SysEx 出力抑止
+
+論理イベント列:
+
+`D3(40,7F) → E6(01) → D3(40,7F) → TrackEnd`
+
+- RCP2 payload: `D3 00 40 7F E6 00 01 00 D3 00 40 7F`
+- G36 payload: `D3 7F 00 00 40 00 E6 00 00 00 01 00 D3 7F 00 00 40 00`
+
+期待 SysEx:
+
+| 実装 | 出力 |
+|---|---|
+| upstream | 1件: `F0 43 10 4C 00 00 40 7F F7` |
+| 現行 Glosa（静的予測） | 2件: `F0 43 10 4C 00 00 40 7F F7` が2回 |
+
+理由: upstream は OFF 中の最初の D3 を処理せず、E6 復帰後の D3 のみ出力。Glosa は channel OFF を判定せず両方を出力する。状態更新を含まないため、D3 output gating の単独試験になる。
+
+### 19.5 ケース C — OFF 中の D2 Device/Model state 更新抑止
+
+このケースは D1/D2 mapping 差と channel gating 差を分離するため、**mapping を upstream に合わせた後の検証用**とする。
+
+論理イベント列:
+
+`D2(11,4C) → E6(01) → D3(40,7F) → TrackEnd`
+
+- RCP2 payload: `D2 00 11 4C E6 00 01 00 D3 00 40 7F`
+- G36 payload: `D2 4C 00 00 11 00 E6 00 00 00 01 00 D3 7F 00 00 40 00`
+
+期待 SysEx:
+
+| 実装状態 | 出力 |
+|---|---|
+| upstream | 1件: `F0 43 10 4C 00 00 40 7F F7` |
+| Glosa の mapping と gating の両方を upstream 同等にした場合 | 同じく1件 |
+| Glosa の mapping のみ修正し、gating を未修正の場合 | 1件: `F0 43 11 4C 00 00 40 7F F7` |
+| 現行 Glosa（旧 mapping のまま、静的予測） | D2 の位置で余分な Yamaha parameter SysEx `F0 43 10 4C 00 00 11 4C 20 F7` を出し、その後 D3 は既定 device/model `10 4C` で出力 |
+
+理由: upstream は OFF 中の D2 state 更新を無視するため、復帰後の D3 は既定 device/model `10 4C` を使用。mapping だけを直した Glosa は OFF 中も `11 4C` に更新するため、gating の未修正が D3 の header に現れる。現行 Glosa の挙動は D2 が parameter と誤解釈されるので、state gating の単独比較には使えない。
+
+### 19.6 ケース D — OFF 中の D1 Yamaha Parameter SysEx 抑止
+
+これも D1/D2 mapping を upstream に合わせた後の検証用。OFF 中の state 更新（D0/D2）と D1 出力抑止を同じ列に含むため、実際のテスト実装では必要に応じて state gating と output gating を別々のテストに分割する。
+
+論理イベント列:
+
+`D0(02,01) → D2(11,4C) → D1(00,05) → E6(01) → D1(00,05) → TrackEnd`
+
+- RCP2 payload: `D0 00 02 01 D2 00 11 4C D1 00 00 05 E6 00 01 00 D1 00 00 05`
+- G36 payload: `D0 01 00 00 02 00 D2 4C 00 00 11 00 D1 05 00 00 00 00 E6 00 00 00 01 00 D1 05 00 00 00 00`
+
+期待 SysEx（mapping と channel gating が upstream 同等の場合）:
+
+- OFF 中の D0/D2/D1 はすべて無視され、SysEx は出ない。
+- E6 復帰後の D1 のみ1件出力: `F0 43 10 4C 00 00 00 05 7B F7`
+- checksum: `(0x80 - (0x00 + 0x00 + 0x00 + 0x05)) & 0x7F = 0x7B`
+
+比較上の注意: mapping のみ修正し gating を未修正の場合、OFF 中の D0/D2 state が残り、OFF 中の D1 も出力される。現行 Glosa は D1/D2 が逆なので、この fixture の現行出力は Yamaha parameter 出力の位置自体が異なる。したがって現行実装の差分確認には、まず A/B を使い、mapping 修正後に C/D を使う。
+
+### 19.7 確度・未確認事項
+
+- **確認済み（ソース読解と第16節の layout 確認）:** 上表の RCP2 4-byte / G36 6-byte event payload は同一の論理イベント値を表す。E6 GT=1 の値も両形式で同じ意味になる。
+- **静的導出:** A〜D の SysEx byte 列と出力件数は、Glosa/upstream のイベント case、state 初期値、checksum 処理から導いた予測である。実 converter の出力を観測した値ではない。
+- **確認済み（upstream source）:** Yamaha D0/D1/D2/D3 の処理は channel active 条件の内側にある。
+- **確認済み（Glosa source）:** 現行 Glosa の該当 case に同等の channel OFF guard はなく、D1/D2 の ID mapping も upstream と逆。
+- **未確認:** RCP2/G36 の完全なファイルを生成し、両 converter に通した実出力。今回記載したものは track event payload であり、ファイル全体の header/track size を含む dump ではない。
+- **未確認:** MIDI Port meta event や End-of-Track tick を含む SMF 全体の byte-level 差分。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- Glosa `RcpBuilder`（第16節で確認した builder layout）
+- Glosa `src/Glosa.Core/Rcp/RcpConverter.cs` の Yamaha cases
+- [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
