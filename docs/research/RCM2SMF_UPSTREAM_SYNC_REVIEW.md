@@ -2423,3 +2423,82 @@ upstreamのGSD変換では、今回確認したGSD Drum Setup領域からこれ�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 37. GSDの82音範囲とSC-55の複数ドラムセット定義の照合（2026-12-17）
+
+### 37.1 問題設定
+
+Section 34/36で確認したupstreamのGSD変換は、各Drum Setupの82値を128要素配列のindex 27..108へ配置する。
+
+`index = 27 + Math.trunc(i / 4)` であり、4 parameterを1音分として読むため、`i=0..327` の範囲はnote index 27..108をカバーする。範囲の要素数は`108 - 27 + 1 = 82`。
+
+今回、この82という値がSC-55のドラムセット群のノート番号範囲と関係するか、Roland公式SC-55 Owner's ManualとSTed v2.07のSC55.DEFを照合した。
+
+### 37.2 Roland公式SC-55ドラムセット表
+
+Roland公式SC-55 Owner's ManualのDrum Set Table（PDF pp.70-71）には、複数のドラムセットとノート番号が記載されている。
+
+- Standard/Jazz等の通常セット群の表はnote 27から始まり、note 87まで続く。
+- note 88にはOrchestra SetのApplauseが掲載されている。
+- SFX Setはnote 39..84の範囲。
+- CM-64/32L Setはnote 34がNo Sound、note 35から音が割り当てられ、note 108まで続く。
+- 同マニュアルはCM-64/32L Setについて、MT-32のドラムセットにSFX音を追加したものと説明している。
+
+したがって、SC-55の通常ドラムセット群とCM-64/32L互換セットを合わせると、最小note 27から最大note 108までの範囲をカバーする。SFX Setの範囲もこの中に含まれる。
+
+この全体範囲は`27..108`、ちょうど82個であり、upstreamがGSDから取り出す82値の範囲と一致する。
+
+### 37.3 STed v2.07 SC55.DEFとの照合
+
+STed v2.07の`STED207/SC55.DEF`には、GS drum set一覧が定義されている。定義の`GSds:` header/offsetと各セットの空欄を含む配置は、Roland公式表のノート番号配置と整合する。
+
+- Standard Set: `#part=32 ... GSds:,24`。先頭3位置が空欄で4番目にHigh Qが置かれるため、note 27から始まる。定義データはnote 87までの配置を持つ。
+- Orchestra Set: `#part=39 ... GSds:,24`。note 88位置にApplauseが置かれ、公式表のnote 88と一致する。
+- SFX Set: `#part=40 ... GSds:,36`。先頭3位置が空欄でHigh Qがnote 39に置かれ、最後のBubbleはnote 84に対応する。
+- CM-64/32L Set: `#part=41 ... GSds:,32`。先頭3位置が空欄でAcoustic Bass Drumがnote 35に置かれ、最後のBubbleはnote 108に対応する。
+
+STED2DEF.DOCは`#part`定義にheaderとoffsetを指定する形式を説明しており、SC55.DEF内のoffset値・空欄・並びは公式マニュアルのnote number表と一致する。これはGSDの82値の範囲を、複数ドラムセットで共通に使われるnote番号windowとして読む仮説を補強する。
+
+### 37.4 82音範囲の意味についての評価
+
+**強く支持される解釈:** GSDの82値は、SC-55で扱うドラムセット群のうち、通常セット側のnote 27からCM-64/32L互換セット側のnote 108までを共通範囲として保持する設計である可能性が高い。
+
+この解釈なら、GSD側で全82位置を固定長で保存し、あるセットで使われないnote位置にも値領域を持つことを説明できる。また、upstreamが値を128要素のGS Drum Map bulk dump配列のindex 27..108へ置き、残りを0にする実装とも整合する。
+
+ただし、Rolandの取扱説明書はSC-55のドラムセットとnote番号を示すものであり、GSDファイルの内部レイアウトやRecomposerの設計理由を直接規定する資料ではない。従って、82値と27..108の一致は確認できたが、「Recomposerがこの複数セットの範囲を理由にGSDを82音固定にした」と明記する一次資料は未発見である。
+
+### 37.5 独立したSC-55 bulk dump解析資料との境界差
+
+個人解析資料「Roland SC-55のバルクダンプデータの解析資料」は、ドラム音ごとのパラメータをnote 27..88のoffsetで参照すると説明している。
+
+一方、Roland公式SC-55 Owner's Manualでは通常セット群の表にnote 27..87があり、note 88にはOrchestra Setの音が掲載され、さらにCM-64/32L Setはnote 108まで続く。
+
+これらは必ずしも矛盾しない。個人解析資料の27..88は解析対象SC-55のドラムマップの説明範囲であり、公式マニュアルの全セット（特にCM-64/32L互換セット）を含む最大範囲とは対象が異なる可能性がある。ただし、個人解析資料の「27..88」がどのセット/parameter tableを厳密に指すか、また1 note分の差が生じる理由は未確認として残す。
+
+### 37.6 確度・未解決事項
+
+- **確認済み（upstream）:** GSD Drum Setupの82値はnote index 27..108に配置される。
+- **確認済み（Roland公式SC-55資料）:** 通常セット群はnote 27から始まり、note 88にはOrchestra Setの音がある。
+- **確認済み（Roland公式SC-55資料）:** SFX Setはnote 39..84、CM-64/32L Setはnote 35..108に音が割り当てられる（note 34はNo Sound）。
+- **確認済み（Roland公式SC-55資料）:** CM-64/32L SetはMT-32ドラムセットにSFX音を追加したものと説明される。
+- **確認済み（STed SC55.DEF）:** Standard/Orchestra/SFX/CM-64/32L各セットのheader offsetと空欄を含むリスト配置は、公式マニュアルのnote number表に対応する。
+- **強く支持される解釈:** GSDの82値は、複数のドラムセットが使うnote 27..108を共通の固定長範囲として扱う設計である可能性が高い。
+- **未確認:** GSD/Recomposerの一次資料に、82値をnote 27..108とする理由が明記されているか。
+- **未確認:** 個人解析資料のnote 27..88という記載と、公式マニュアルの全ドラムセット範囲との厳密な対象差・1 note差の理由。
+- **未確認:** この固定範囲がSC-55以外のGS音源や後継機種でも同じ設計意図で使われるか。
+
+### 37.7 参照資料
+
+- Roland公式SC-55 Owner's Manual（Drum Set Table、PDF pp.70-71）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- STed v2.07 SC55.DEF: https://github.com/cat2151/STed2.07m/blob/master/STED207/SC55.DEF
+- STed v2.07 SC55MK2.DEF: https://github.com/cat2151/STed2.07m/blob/master/STED207/SC55MK2.DEF
+- STed v2.07 STED2DEF.DOC: https://github.com/cat2151/STed2.07m/blob/master/STED207/STED2DEF.DOC
+- yyagi「Roland SC-55のバルクダンプデータの解析資料」: https://sites.google.com/site/yyagisite/material/sc55bulk
+- upstream rcm_ctrl_converter.js（pinned commit e7970973908ae2e49a64754a61fb1c395279f586）: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+
+### 37.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
