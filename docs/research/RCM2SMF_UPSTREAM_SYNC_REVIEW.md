@@ -157,3 +157,66 @@ upstream の定義は明確に反転している。G36 は rcm2smf 内で RCP �
 同資料の内部イベントハンドラー解析では、D2 が device/model pair を保持し、D1 が checksum 付き Yamaha parameter serializer を呼び出す構造が報告されている。これは rcm2smf の D1=YamPara / D2=YamDev と整合する独立の傍証である。
 
 ただし、同資料自身が留保しているとおり、Recomposer 98 内部イベント ID と外部 RCP/G36 のイベント ID が同一であること、また読み書き双方で同じ対応であることはまだ確定していない。したがって、D1/D2 の判断根拠は「upstream のイベント定義と Recomposer 98 の内部解析が一致する」であり、外部ファイル仕様の完全な証明とは区別する。
+
+
+## 9. D1/D2 のイベント経路を追加確認（2026-12-17）
+
+### 9.1 upstream の修正コミット差分
+
+upstream の修正コミット [6053785](https://github.com/shingo45endo/rcm2smf/commit/6053785946847cd2b1b423912fab138b401d3b9b) の差分を確認した。変更は説明コメントだけではなく、RCP イベント表 `EVENT_RCP` とイベント表示用の定義の両方で、次の対応を入れ替えている。
+
+| RCP event ID | 修正後の upstream 定義 | Glosa 現行定義 |
+|---|---|---|
+| D0 | YamBase | YamahaBase |
+| D1 | YamPara | YamahaDevice |
+| D2 | YamDev | YamahaParameter |
+| D3 | XGPara | XgParameter |
+
+したがって、Glosa の D1/D2 は upstream と逆である。コミットの実行時効果は、`convertRcmToSeq` の switch が `EVENT_RCP` の定義値を使っているため、イベントID D1/D2 の意味そのものが逆になること。
+
+### 9.2 G36 でもイベント ID は入れ替わらない
+
+upstream の `parseRcm` は RCP2 の `parseRcp`、G36 の `parseG36` を別々に試す。G36 は `header.isG = true` を設定し、イベントレコードを6バイト単位で読む。
+
+その後の `extractEvents` は MCP 以外では共通の `EVENT_RCP` を選択する。6バイトレコードの `convertEvent6byte` は概ね次の並べ替えを行い、先頭の command byte（D1/D2 を含む）はそのまま保持する。
+
+- command: byte 0
+- step time: byte 2 + byte 3 の上位バイト
+- gate time: byte 4 + byte 5 の上位バイト
+- velocity: byte 1
+
+つまり、確認した upstream 実装には G36 だけ D1/D2 を逆転させる分岐がない。G36 も RCP と同じ D1=YamPara / D2=YamDev として変換される。これは upstream 実装の事実であり、外部仕様書による独立証明とは区別する。
+
+参照: [upstream rcm_converter.js（確認したコミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
+
+### 9.3 Glosa の既存テストが現在保証しているもの
+
+Glosa の `AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise` は `new RcpBuilder()` を使っており、RCP2 の4バイトイベントを検証している。テスト内では D1 を device/model、D2 を Yamaha parameter として使用しているため、現行の Glosa 定義に沿ったテストであり、upstream の修正後定義とは不一致である。
+
+一方、`RcpBuilder(g36: true)` は6バイト形式を生成できるが、確認した D1/D2 テストは G36 を対象にしていない。したがって現時点で、Glosa の G36 における D1/D2 解釈を回帰テストで保証しているとはいえない。
+
+### 9.4 出力バイト列を使った識別テスト案（未実装）
+
+イベントの役割を区別するには、D0/D1/D2/D3 を単独で見るだけでなく、状態設定と出力イベントを組み合わせ、生成 SysEx の値・checksum の位置で判定する。
+
+| 順序 | イベント | 値 | 期待する役割（upstream 解釈） |
+|---:|---|---|---|
+| 1 | D0 | 02 01 | Yamaha base address = 02 01 |
+| 2 | D2 | 11 4C | Yamaha device/model = 11 4C |
+| 3 | D1 | 00 05 | checksum 付き Yamaha parameter 出力 |
+| 4 | D3 | 40 7F | checksum なし XG parameter 出力 |
+
+この組み合わせで期待する SysEx は次のとおり。D1 の checksum は upstream の serializer が計算するため、入力値だけから単純転記せず、生成結果を比較する。
+
+- D1: `F0 43 11 4C 02 01 00 05 78 F7`
+- D3: `F0 43 11 4C 02 01 40 7F F7`
+
+これはテスト設計案であり、まだ Glosa のコード・テストは変更していない。また、実機または公式プレイヤーの出力との照合も未実施。
+
+### 9.5 現段階の結論
+
+- **確認済み:** upstream の RCP イベント表は D1=YamPara / D2=YamDev。
+- **確認済み:** upstream の G36 パーサーも同じ RCP イベント表を使い、6バイト変換でも command byte は保持される。
+- **確認済み:** Glosa の現行定義と既存 D1/D2 テストは逆の意味付けで、既存テストは RCP2 のみ。
+- **未確認:** Recomposer の全バージョン・全書き出し経路で D1/D2 が同じ意味か、実ファイルや公式プレイヤーでの照合。
+- **次の検証:** 同じイベント列を RCP2 と G36 の両方で生成し、Glosa と upstream の SMF SysEx をバイト単位で比較する。実装変更はその結果とユーザー承認の後に行う。
