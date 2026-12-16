@@ -1779,3 +1779,68 @@ Glosaで同等の最適化を実装する場合、単にRoland DT1をchecksum検
 
 参照:
 - upstream `rcm_ctrl_converter.js`（固定commit）— `initialValues`、`initialGsPartBytes`、`isSysExRedundant`
+
+
+## 29. 制御ファイル入力検証と7-bitデータ制約（2026-12-17）
+
+### 29.1 CM6 / MTDの入力検証
+
+`convertMtdToSysEx` と `convertCm6ToSysEx` は共通関数から生成され、入力時に次を検査する。
+
+- bufferが存在し、空でない。
+- ファイル長がMTD `0x4FE0`、CM6 `0x5843` 以上。
+- offset `0x0000..0x000C` が `COME ON MUSIC` で始まる。
+- offset `0x0010..0x0011` が `R ` で始まる。
+- offset `0x0012..0x0019` が `MT-32` または `CM-64` で始まる。
+
+この検査はヘッダー識別と最低サイズの確認であり、各データ領域のbyte値、領域間の整合性、checksum等を検証するものではない。必要サイズより長い末尾データも許容する。
+
+変換時、System Area、Timbre Memory、Rhythm Setup、Patch Temporary、Timbre Temporary、Patch Memory等の大半は `buf.slice(...)` の値をそのまま `makeSysEx` に渡す。データbyteを7-bitへmaskする処理や、領域全体の7-bit検査は見当たらない。したがって、入力ファイルのデータ領域に0x80以上の値があれば、その値はDT1 payloadにそのまま入り得る（checksumもその値を含めて計算される）。
+
+### 29.2 GSD / GSD2の入力検証と加工
+
+`convertGsdToSysEx` は次を検査する。
+
+- bufferが存在し、空でない。
+- 長さが `0x0A71` 以上。
+- offset `0x0000..0x000C` が `COME ON MUSIC` で始まる。
+- offset `0x000E..0x001B` が `GS CONTROL 1.0` で始まる。
+
+ここでもヘッダーと最低長の検査であり、データ領域全体の7-bit検査はない。
+
+変換時の加工は領域により異なる。
+- Master Tune、Master Volume/Key Shift/Panpot、Reverb、Chorus、Voice Reserveは元bufferのbyteを直接取り出してSysEx payloadに入れる。
+- Patch Parameterは一部fieldをbit maskし、Rx switch等をbit抽出し、元byteの上位/下位nibbleへ分解する。生成nibbleは0..15に制限されることを `console.assert` で確認する。
+- Drum Setup Parameterはlevel/pan/reverb/chorus値を並べ替え、nibble化するため、生成値は0..15になる。
+- `makeSysEx` 自体はpayloadの7-bit範囲を検証しない。address値の検査も `console.assert` であり、通常の実行を停止する入力例外処理ではない。
+
+従ってGSDではPatch/Drumのnibble化された領域は7-bit範囲内になる一方、直接コピーされるMaster/Reverb/Chorus/Voice Reserve等の値は、入力値次第で0x80以上を含み得る。ファイル形式上それらの値が常に7-bitであるかは、別途仕様・実ファイル確認が必要。
+
+### 29.3 DT1生成とchecksumの実際
+
+`makeSysEx` は `F0 41 10 model 12 addrH addrM addrL data... checksum F7` を構築する。checksumはaddressとpayloadを合計して7-bit moduloで計算する。
+
+重要なのは、checksum計算の `sum & 0x7F` は合計値を7-bit化するだけで、payload byte自体を7-bitへ変換するものではないこと。payloadに0x80以上があっても、そのbyteはSysEx配列に残る。
+
+addressの範囲検査は `console.assert` のみで、payloadには同等のassertすらない。SysEx総byte数の上限も `console.assert` で確認するだけで、変換関数は検査失敗時にnullを返したり例外を投げたりする明示的処理をしていない。
+
+### 29.4 Section 28の0x80 sentinelとの関係
+
+Section 28で確認した通り、`isSysExRedundant` はpayload byteを7-bit検証せずに初期値と比較する。GS初期値テーブルの `0x80` sentinelは有効な7-bit payloadと一致しない設計だが、変換器もフィルターもpayloadの7-bit制約を実行時に保証していない。
+
+したがって、制御ファイルの該当領域に0x80が存在し、DT1として生成された場合、初期値テーブルのsentinel 0x80と一致する可能性がコード上はある。checksumも同じpayloadを含めて計算されるため、checksum検査を通過する場合がある。これは静的コード上の可能性であり、正式なCM6/MTD/GSD仕様に反するデータが実際に存在することや、通常ファイルで発生することを示すものではない。
+
+### 29.5 確度・未解決事項
+
+- **確認済み（upstream source）:** CM6/MTD/GSDの入力検証はheader signatureとminimum lengthが中心で、データ領域全体の7-bit検査はない。
+- **確認済み（upstream source）:** CM6/MTDの多数領域は元byteを直接payloadへコピーする。
+- **確認済み（upstream source）:** GSDの直接コピー領域とnibble化領域が混在する。Patch/Drum nibbleは0..15へ加工される。
+- **確認済み（upstream source）:** `makeSysEx` はpayload byteをmask/validateせず、checksum計算もpayload自体を7-bit化しない。
+- **静的導出:** 0x80以上の元byteが直接コピー領域に存在すればDT1 payloadに残り得る。フィルターの0x80 sentinelと一致する可能性もコード上はある。
+- **未確認:** CM6/MTD/GSDファイル形式の正式仕様で、直接コピーされる全領域が0..127に制限されているか。
+- **未確認:** 実際の制御ファイルサンプルに0x80以上のbyteが含まれるか、またその位置がDT1 data領域に対応するか。
+- **未確認:** 実機・MIDIインターフェースが7-bit外byteを含むSysExをどう扱うか。通常のMIDI SysEx仕様ではdata byteは7-bitだが、ここでは実機挙動を検証していない。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream `rcm_ctrl_converter.js`（固定commit）— `convertMtdToSysEx`、`convertCm6ToSysEx`、`convertGsdToSysEx`、`makeSysEx`、`checkSum`、`isSysExRedundant`
