@@ -1203,7 +1203,7 @@ Glosa conductor body:
 - **確認済み（upstream source）:** Time Signatureは妥当なheader値、または既定4/4から生成する。Keyがある場合はKey Signatureを生成する。
 - **確認済み（Glosa source）:** conductor trackにTime Signature / Key Signatureを生成しない。
 - **確認済み（source）:** Glosaはtick 0に初期Tempoを必ず登録する。upstreamはTempo変更が起きたtickにのみTempo metaを登録する。
-- **静的導出:** 既定RcpBuilder fixtureのconductor bodyはupstream 23 bytes、Glosa 15 bytes。実converter出力ではない。
+- **静的導出:** 既定RcpBuilder fixtureのconductor bodyはupstream 22 bytes、Glosa 15 bytes。実converter出力ではない。
 - **未確認:** RCP2/G36の実ファイルと代表的SMF playerで、header Tempoが120以外かつTempo変更なしの場合の実再生速度。
 - **未確認:** upstreamが初期Tempo metaを省略する意図・互換性上の理由。
 - **未確認:** 拍子の不正値・境界値・Keyの全値について、実ファイルまたは既存テストで期待される仕様。
