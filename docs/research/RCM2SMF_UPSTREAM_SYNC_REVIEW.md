@@ -416,7 +416,7 @@ Glosa は `Cmd.BankProgram or Cmd.BankProgramLsb` の共通分岐で、E2 なら
 
 ### 14.2 既存テストが保証する範囲
 
-既存テスト `ControllersAndProgramsAreSent` は E2 の CC#0 と Program Change のみを期待する。`PressureAndProgramsGoToTheTracksChannel(bool g36)` は E1 の CC#32 と Program Change のみを期待する。いずれも `[Theory]` の形式横断テストではない（後者は RCP2/G36 両方を実行する）。現行 Glosa の「片方の CC だけを送る」挙動はテストで固定されているが、upstream の「MSB/LSB 両方を送る」出力はテストされていない。
+既存テスト `ControllersAndProgramsAreSent` は RCP2 の E2 について CC#0 と Program Change のみを期待する。`PressureAndProgramsGoToTheTracksChannel(bool g36)` は `[Theory]` で RCP2/G36 の両方を実行し、E1 について CC#32 と Program Change のみを期待する。現行 Glosa の「片方の CC だけを送る」挙動は E2/E1 ともテストで固定されているが、upstream の「MSB/LSB 両方を送る」出力はテストされていない。
 
 ### 14.3 Polyphonic Key Pressure (AFTER_K) の移調
 
