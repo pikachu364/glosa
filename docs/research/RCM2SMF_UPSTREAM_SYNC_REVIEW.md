@@ -520,3 +520,85 @@ upstream の EVENT_RCP 変換処理をイベントごとに検索し、次の各
 - [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
 - [upstream index.html のイベント表示定義（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/index.html)
 - Glosa RcpConverter.cs と RcpConverterTests.cs（本調査ブランチ）
+
+
+## 16. RCP2/G36 共通テストベクトルの構築条件と channel OFF 差の切り分け（2026-12-17）
+
+### 16.1 RcpBuilder は両形式で同じ論理イベントを生成できる
+
+tests/Glosa.Tests/RcpBuilder.cs を確認した。
+
+- new RcpBuilder(g36: false) は RCP2。イベントは4 byte [command, ST, GT, velocity]。
+- new RcpBuilder(g36: true) は G36。イベントは6 byte [command, velocity, ST-low, ST-high, GT-low, GT-high]。
+- RcpTrack.Command(cmd, st, gt, vel) は共通 API で、形式ごとの byte 配置は BuildRcp() / BuildG36() が行う。
+- RCP2 track header は44 byte、G36 track header は46 byte。どちらも MIDI channel は符号付き byte として格納される。
+- Track(-1, ...) は header に 0xFF を書き、Glosa parser は (sbyte) として読み戻すため MidiCh == -1 になる。
+
+Glosa の ReadRcp3() は G36 の各イベントを new Event(command, ST16, GT16, velocity, ...) に正規化している。upstream の convertEvent6byte() も通常イベントについて [command, ST16, GT16, velocity] に変換する。従って D0/D1/D2/D3 の通常イベントでは、RCP2/G36 の両形式に同一の RcpTrack.Command(...) 呼び出しを使える。
+
+### 16.2 ID・byte列テストの具体的な fixture
+
+upstream の意味に合わせた論理イベント列は次の4つ。各イベントは ST=0 とする。
+
+| 呼び出し | RCP2 の生 byte | G36 の生 byte | upstream の意味 |
+|---|---|---|---|
+| Command(0xD0, 0, 0x02, 0x01) | D0 00 02 01 | D0 01 00 00 02 00 | Base = 02 01 |
+| Command(0xD2, 0, 0x11, 0x4C) | D2 00 11 4C | D2 4C 00 00 11 00 | Device/Model = 11 4C |
+| Command(0xD1, 0, 0x00, 0x05) | D1 00 00 05 | D1 05 00 00 00 00 | Parameter = 00 05 |
+| Command(0xD3, 0, 0x40, 0x7F) | D3 00 40 7F | D3 7F 00 00 40 00 | XG Parameter = 40 7F |
+
+これらを Track(0, ...) 内に順に配置すれば、両形式とも parser 内部では同じ4イベント値になる。期待 SysEx は第15.2節の2 byte 列（D1 parameter と D3 XG parameter）である。
+
+**重要:** 現行 Glosa は D1/D2 の役割が逆なので、この upstream 意味の fixture は現行実装では期待どおりにならない。これは fixture の誤りではなく、既知の ID mapping 差を露呈させるテストである。
+
+### 16.3 channel OFF テストは D3 と D0 を使うと ID 差を避けられる
+
+D1/D2 の役割が未修正の状態で channel gating だけを調べると、ID mapping 差が交絡する。そこで、両実装で意味が一致している D0（Yamaha Base）と D3（XG Parameter）を使う。
+
+**ケース A: channel OFF のまま D3**
+
+- fixture: Track(-1, t => t.Command(0xD3, 0, 0x40, 0x7F).End())
+- Glosa: D3 の case は Seven(gt, vel) のみで判定し、smf.SysEx(...) を呼ぶ。channel OFF でも SysEx が出る。
+- upstream: EVENT.XGPara case 全体が if (chNo >= 0) の内側にあるため、SysEx は出ない。
+
+**ケース B: channel OFF 中に D0 を設定し、その後 channel を有効化して D3**
+
+- fixture: Track(-1, t => t.Command(0xD0, 0, 0x02, 0x01).Command(0xE6, 0, 1, 0).Command(0xD3, 0, 0x40, 0x7F).End())
+- E6 の GT=1 は MIDI channel 1（header表記では0）を意味し、Glosa/upstream とも channel = 0 になる。
+- Glosa: D0 は channel 条件なしで yamahaBase を更新するため、後続 D3 は base 02 01 を使用する。
+- upstream: channel OFF 中の D0 は無視されるため、後続 D3 は default base 00 00 を使用する。
+- このケースでは D1/D2 を使わないため、既知の ID mapping 差と独立して base state の gating を確認できる。
+
+D2（Device/Model）の channel OFF 中の state 更新は、Glosa の現行 D1/D2 逆転が解消された後に、同様の手順で別テストにする。現時点で D2 を upstream の意味として入力すると、Glosa は Parameter として扱うため、状態 gating の単独試験にならない。
+
+### 16.4 channel OFF 時の Yamaha Parameter は helper の呼び出し方も異なる
+
+Glosa の Cmd.YamahaParameter は Exclusive(..., 0, gt, vel) と、channel 引数に定数 0 を渡している。テンプレートにも 0x82（channel 挿入・channel 未設定なら中止）を含まない。従って Exclusive 内部の channel 未設定判定を通らず、track channel が -1 でも SysEx を生成する。
+
+対して upstream の YamPara case は if (chNo >= 0) の内側で SysEx を作る。これは単なる helper 実装の違いではなく、イベント case の適用条件の違いである。
+
+### 16.5 テスト計画の整理
+
+| テスト | 形式 | 目的 | ID差との交絡 |
+|---|---|---|---|
+| D0/D2/D1/D3 の通常 byte列 | RCP2 + G36 | event normalization と SysEx bytes | ID差そのものを検出 |
+| channel OFF の D3 | RCP2 + G36 | SysEx 出力 gating | なし |
+| channel OFF D0 → E6 enable → D3 | RCP2 + G36 | Base state update gating | なし |
+| channel OFF D2 → E6 enable → D1/D3 | RCP2 + G36 | Device state update gating | 現行 D1/D2 差と交絡。ID修正後に実施 |
+| channel OFF の D1 | RCP2 + G36 | Yamaha Parameter gating | 現行 D1/D2 差と交絡。ID修正後に実施 |
+
+### 16.6 現段階の結論
+
+- **確認済み:** RcpBuilder は同じ Command(cmd, st, gt, vel) API で RCP2/G36 のイベントを適切な異なる byte layout に書き分ける。
+- **確認済み:** Glosa と upstream の G36 parser/converter は通常イベントの6-byte配置を同じ論理順序に正規化する。
+- **確認済み:** channel OFF の D3 は Glosa で SysEx が生成され、upstream では抑止される。
+- **確認済み:** channel OFF 中の D0 は Glosa の base state を更新するが、upstream は channel OFF のため更新しない。E6 で channel を有効化した後の D3 出力で差を観測できる。
+- **確認済み:** Glosa Yamaha Parameter の Exclusive helper 呼び出しは channel 引数 0 固定であり、track channel を検査しない。
+- **未確認:** 上記 fixture を実際に converter に通した実行結果。今回はコード読解のみであり、テストは実行していない。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- Glosa RcpBuilder.cs（本調査ブランチ）
+- Glosa RcpConverter.cs（本調査ブランチ）
+- Glosa RcpConverterTests.cs（本調査ブランチ）
+- [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
