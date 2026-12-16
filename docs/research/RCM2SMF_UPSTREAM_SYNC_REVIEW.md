@@ -2502,3 +2502,117 @@ STED2DEF.DOCは`#part`定義にheaderとoffsetを指定する形式を説明し�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 38. SC-88Pro公式仕様によるGSD Drum Setupの再照合・Section 36/37の補足（2026-12-17）
+
+### 38.1 調査方針の修正
+
+Section 36/37ではSC-55を中心にGSD Drum Setupの出力先と82音範囲を照合した。しかし、対象は特定機種のSC-55再現ではなく、RCP/GSDからSMFへの変換互換性である。従って、SC-55だけでGS音源全体の仕様を一般化しない。今回、Roland公式SC-88Pro Owner's ManualのMIDI Implementationを追加照合した。
+
+### 38.2 SC-88ProはSC-55互換を含む複数の音色Mapを持つ
+
+SC-88Pro公式Owner's Manual（Introduction、p.6相当）には、SC-88ProがGS対応機であり、SC-55/55mkIIおよびSC-88と同じ音色を含み、それらのsong dataを正しく再生できるようにした旨が記載される。
+
+同マニュアルのMap説明（pp.20-21、112-113）では次を区別する。
+
+- Native Map
+- SC-55 Map
+- SC-88 Map
+
+SC-55 MapはSC-55/55mkIIと「almost the same sounds」と説明され、SC-88 MapはSC-88の音色構造を再現する。SC-88Pro互換モードでは、Bank Select LSB 0/1/2によりNative/SC-55/SC-88 Mapを選択する説明がある。
+
+従ってSC-88Proは、SC-55互換性と上位機種固有拡張を同じ機器上で比較できる有用な対象である。ただし、SC-55 Mapを選んでも全機能・全挙動がSC-55と同一であるとは、マニュアルは保証していない。
+
+### 38.3 Drum Setup個別パラメータの公式定義
+
+SC-88Pro公式MIDI Implementation（PDF p.199）のDrum Setup Parameters表は、Map番号m（0=MAP1、1=MAP2）とドラムパートのnote number rr（00H..7FH）を定義し、次を明記する。
+
+- `41 m1 rr`: PLAY NOTE NUMBER
+- `41 m2 rr`: LEVEL（TVA level、NRPN#26）
+- `41 m3 rr`: ASSIGN GROUP NUMBER
+- `41 m4 rr`: PANPOT（NRPN#28。ただしRANDOM値は例外）
+- `41 m5 rr`: REVERB SEND LEVEL（NRPN#29）
+- `41 m6 rr`: CHORUS SEND LEVEL（NRPN#30）
+- `41 m7 rr`: Rx. NOTE OFF
+- `41 m8 rr`: Rx. NOTE ON
+- `41 m9 rr`: DELAY SEND LEVEL（[88]拡張、NRPN#31）
+
+SC-88Proでは、Chorus Send Levelが公式に定義され、NRPN#30（MSB 0x1E）でも設定可能である。Delay Send Levelも[88]拡張として定義され、NRPN#31（MSB 0x1F）に対応する。ただし、同一ドラム音についてChorus SendとDelay Sendを同時に使用できない制約がある。
+
+この結果、Section 36の「SC-55公式マニュアルのNRPN一覧にはドラムChorus項目が見当たらない」という記述は、SC-55資料を調べた結果としては維持できるが、GS全体の一般化には使えない。少なくともSC-88ProではChorus NRPNが明確に存在する。Section 36の機種依存の留保を強化する。
+
+### 38.4 GSD変換が送る49h領域とSC-88ProのBulk Dump範囲
+
+SC-88Pro公式マニュアルのExclusive Address Block Mapでは、Model ID 42hの`41 00 00`をDRUM SETUP A、`51 00 00`をDRUM SETUP Bとする。
+
+同マニュアルのParameter Dump Contents表（PDF p.203相当）では、Bulk Dumpの範囲を次のように記載する。
+
+- `49 00 00 - 49 1F 7F`: DRUM SETUP A
+- `59 00 00 - 59 1F 7F`: DRUM SETUP B
+
+upstream GSD converterが出力する`49 02 00`/`49 03 00`（Level）、`49 06 00`/`49 07 00`（Panpot）、`49 08 00`/`49 09 00`（Reverb）、`49 0A 00`/`49 0B 00`（Chorus）は、SC-88ProのDRUM SETUP A bulk-dump address range内に収まる。Map 2用にmiddle byteへ0x10を加えるupstreamの出力も、`49 00..1F`の範囲と整合する。
+
+SC-88Proマニュアルの個別parameter address（41h）とBulk Dump block address（49h）は別のアドレス表である。前者は1音分の個別parameterアクセス、後者はDrum Setup A/BのBulk Dump領域であり、両者を同じアドレス形式と混同しない。
+
+### 38.5 GS互換性と拡張パラメータの扱い
+
+SC-88Pro公式マニュアルのParameter Dump説明（PDF p.203相当）は、同機のParameter Dump dataにはGS format compatible devices向けデータが含まれ、互換機間で双方向互換と説明する。一方で、SC-88Proで新たに拡張されたparameterの設定によっては再生結果が異なる場合があるとも明記する。また、他のGS機器がSC-88ProのBulk Dumpを受け取ると、認識できない拡張parameterに対してAddress Error等を表示する場合があるが、認識可能なparameterは正しく設定されると説明する。
+
+この注意書きは今回の互換性判断に重要である。
+
+- 49h/59h Drum Setup bulk blockの基礎構造をGS互換機間で共有する根拠になる。
+- ただし、SC-88Pro固有の追加parameter（例：Delay Send Level）まで全GS機器が対応すると推定してはいけない。
+- SC-55とSC-88Proの比較では、共通parameterと[88]/[Pro]拡張を分けて評価する必要がある。
+
+### 38.6 82音範囲についてSection 37の結論を限定
+
+SC-88Proの個別Drum Setup Parameter表は、note number rrを`00H..7FH`（0..127）と定義する。Bulk DumpのDrum Setup領域も128音分のアドレス空間を持つ。
+
+したがって、SC-88Proの仕様から「GS Drum Setup自体がnote 27..108の82音だけを扱う」とは言えない。Section 37で示した27..108（82個）の一致は、SC-55の複数ドラムセット定義とupstream GSD変換の固定範囲との整合性を示すものに限定する。
+
+現時点でより妥当な整理は次の通り。
+
+- GS/SC-88Pro側のDrum Setupパラメータ空間：note 0..127。
+- upstream GSD converterがGSDファイルから読み取る範囲：note index 27..108の82値。
+- その82値がGSDの歴史的ファイル形式に固定された範囲である理由：未確定。
+- 82値の範囲とSC-55/CM-64互換ドラムセット群のnote範囲との一致：観察された整合性であり、設計理由を直接証明するものではない。
+
+### 38.7 Section 36/37からの修正・補足
+
+- Section 36のSC-55 NRPN一覧でChorusが見当たらなかった点はSC-55資料に限定する。SC-88ProではNRPN#30（1E rr）としてDrum Instrument Chorus Send Levelが明記される。
+- SC-88ProではDelay Send Level（NRPN#31、1F rr）が追加されるが、[88]拡張であり、SC-55や他GS機器へ一般化しない。
+- SC-88ProのDrum Setup individual parameter addressは41h、Bulk Dump address blockは49h/59h。GSD converterの49h出力は後者の範囲と一致する。
+- SC-88Proはnote 0..127をparameter addressとして定義するため、82音はGS共通の上限ではなく、GSD入力側の固定範囲として扱う。
+- SC-88Proの互換性記述はGS互換性を支持するが、拡張parameterの完全互換性までは保証しない。
+
+### 38.8 確度・未解決事項
+
+- **確認済み（Roland公式SC-88Pro）:** SC-88ProはSC-55 Map、SC-88 Map、Native Mapを持つ。
+- **確認済み（Roland公式SC-88Pro）:** Drum Setup個別parameterはnote 0..127を対象にする。
+- **確認済み（Roland公式SC-88Pro）:** Level、Panpot、Reverb、ChorusはDrum Setup個別parameterとして定義される。
+- **確認済み（Roland公式SC-88Pro）:** Chorus NRPN#30（1E rr）、Delay NRPN#31（1F rr）が存在し、Delayは[88]拡張。
+- **確認済み（Roland公式SC-88Pro）:** 49h/59hはDRUM SETUP A/BのBulk Dump範囲である。
+- **確認済み（upstreamとSC-88Pro公式資料の照合）:** upstream GSD converterの49h出力アドレスはSC-88Pro DRUM SETUP A Bulk Dump範囲内にある。
+- **確認済み（Roland公式SC-88Pro）:** GS互換機間のParameter Dump互換性を説明する一方、新規拡張parameterでは結果差や未認識Address Errorの可能性も説明する。
+- **修正した解釈:** GSDの82音をGS/SC-88Pro全体のDrum Setup上限とは扱わない。GSD入力側の固定範囲として扱う。
+- **未確認:** SC-55とSC-88ProのSC-55 Map選択時に、GSD由来の全128音分Bulk Dumpがどこまで同一に反映されるか。
+- **未確認:** GSDの82音領域（note 27..108）が、Recomposerの形式設計上どの資料・機種を基準に定められたか。
+- **未確認:** SC-88ProのDRUM SETUP B（59h）と、upstream GSDの2 Drum Setup（49h内Map1/Map2）の対応関係。GSDの2セットがSC-88ProのA/B blockに対応すると断定しない。
+- **未確認:** SC-88Proの[88]拡張Delay Send Levelを、GSDの元データが保持しているか。現行upstream GSD converterの対象4項目には含まれない。
+
+### 38.9 参照資料
+
+- Roland公式SC-88Pro Owner's Manual（MIDI Implementation / Drum Setup Parameters、PDF p.199）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- Roland公式SC-88Pro Owner's Manual（Exclusive Address Block Map、PDF pp.188-189相当）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- Roland公式SC-88Pro Owner's Manual（Parameter Dump Contents、PDF p.203相当）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- Roland公式SC-88Pro Owner's Manual（SC-55/SC-88/Native Map compatibility mode、PDF pp.112-113）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- Roland公式SC-88Pro Owner's Manual（NRPN drum instrument parameters、PDF pp.141-142）: https://static.roland.com/assets/media/pdf/SC-88PRO_OM.pdf
+- upstream rcm_ctrl_converter.js（pinned commit e7970973908ae2e49a64754a61fb1c395279f586）: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+
+### 38.10 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
+- Section 36/37は履歴として残し、本節でSC-88Proによる補足と解釈の限定を明記。
