@@ -1976,3 +1976,83 @@ upstreamの最低長 `0x0A71` はMaster Tune 3 bytesの終端と一致する。�
 参照:
 - upstream `rcm_ctrl_converter.js`（固定commit `e7970973908ae2e49a64754a61fb1c395279f586`）
 - ValleyBell/MidiConverters `rcp2mid.c`（別実装。公式仕様ではない）
+
+
+## 32. CM6 / GSDの歴史資料・公式SysEx資料との照合（2026-12-17）
+
+### 32.1 調査目的と資料の位置付け
+
+Section 31までに残った、CM6/MTD/GSDの予約領域・gap・最低長・値域の正式な意味を確認するため、1990年代のSTed関連資料、独立した現行実装の説明、Roland公式CM-64 Owner's Manualを確認した。
+
+今回確認できた資料は、ファイルの用途・ソフトウェア間の互換性・音源側SysEx転送方式を補強するものだった。一方、CM6/MTD/GSDの全byte offset、各fieldの定義、予約byteの意味を列挙した正式なファイル形式仕様書は確認できていない。音源側のSysEx仕様と、Recomposer側の保存ファイル仕様は別物として扱う。
+
+### 32.2 1996年のSTed v2.07資料
+
+GitHub上で公開されているSTed v2.07mのSTED2.DOCは、文書内に1996-11-17の日付を持つ。記載内容から次を確認できる。
+
+- STed v2.07はRecomposer/98 v2.5FのRCP formatとの互換を掲げる。
+- 使用拡張子として .CM6 を「CM-64コントロールデータ」、.GSD を「SC-55コントロールデータ」と分類している。
+- 関連ツール一覧には、MCP/MTDからRCM-PC98 v2.0/STed v2.0のRCP/CM6へ変換するMtoR220が記載されている。
+- CM6のPCM BANK番号を変換する cm6cv030 が記載され、MT-32で作成したユーザートーンをCM-64/CM-32Lで鳴らすため、PCM BANK No.2をNo.1へ変換する用途と説明されている。
+- CM6の音色一覧を出力するtone dumperや、CM-64/CM-32L/MT-32対応のTimbre Editorも関連ツールとして挙げられている。
+
+この資料は、CM6が単なるRCP内蔵SysEx列ではなく、LA/PCM音源のコントロールデータやユーザートーンを扱うファイルとして運用されていたことを補強する。また、MTDとCM6の間に変換ツールが存在したことも確認できる。ただし、MtoR220の説明だけでは変換の内部仕様やMTD/CM6のbyte layoutまでは分からない。
+
+資料:
+https://github.com/cat2151/STed2.07m/blob/master/STED207/STED2.DOC
+
+該当箇所は同文書の拡張子一覧（.CM6/.GSD）、関連ツール一覧（MtoR220、tone160、cm6cv030）。
+
+### 32.3 Roland公式CM-64 Owner's Manualで確認できる範囲
+
+Roland公式CM-64 Owner's ManualのMIDI Implementation部分では、Roland Exclusiveのaddress-mapped transferとDT1（Data Set 1、Command ID 12H）が説明されている。
+
+- DT1は、Roland manufacturer ID、Device ID、Model ID、Command ID 12H、address、data、checksum、EOXからなる。
+- address mappingは、音源内部のwaveform/tone data、switch status、parameter等を機種依存address spaceに対応付ける方式として説明されている。
+- 送信データはaddressに対応する順序で扱われ、機種によって一回のtransactionで扱える長さや分割単位に制限がある。
+- 長いSysExではmessage間に時間間隔を設けるone-way transferや、handshake transferが説明されている。
+
+これはupstreamが生成するRoland DT1 SysExの構造・address単位の転送という考え方を、音源メーカーの資料側から裏付ける。ただし、このマニュアルはCM-64のMIDI/SysEx通信仕様であり、Recomposerの .CM6 / .MTD / .GSD ファイル内部のoffset表ではない。従って、DT1のaddressとCM6ファイルoffsetが直接同じ値・同じ配置であるとは推定しない。
+
+資料:
+https://cdn.roland.com/assets/media/pdf/CM-64_OM.pdf
+
+該当箇所: Section 2.2 Address-mapped Data Transfer、DT1 (12H)の説明（印刷ページ21–22付近）。
+
+### 32.4 現行の独立資料による用途の再確認
+
+別の公開プロジェクト rcp2mid-web-public の説明では、.cm6 はMT-32/CM-64用、.gsd はSC-55用の音源設定として分類され、RCPと一緒に読み込むとRCP headerに記録されたファイル名で照合し、曲の先頭へ初期化SysExとして挿入すると説明されている。単体ファイルからMIDI/SysExを書き出す機能も説明されている。
+
+MDPlayerのREADMEも、Recomposer（.RCP）の追加参照ファイルとして .CM6 / .GSD を挙げ、LA/GSの音源種設定と関連付けている。
+
+これらは現行の利用実態・互換実装に関する二次資料であり、公式仕様ではない。ただし、Section 26–27でupstreamから確認した「RCPヘッダー参照の外部control fileを読み込み、音源初期化用SysExへ変換する」という設計と整合する。
+
+資料:
+- https://github.com/ruliciamisaki/rcp2mid-web-public
+- https://github.com/kuma4649/MDPlayer
+
+### 32.5 仕様調査の結論
+
+- **確認済み（1996年のSTed資料）:** .CM6 はCM-64 control data、.GSD はSC-55 control dataとして扱われ、STed/Recomposer互換環境で使用されていた。
+- **確認済み（1996年のSTed資料）:** MTDからRCP/CM6へ変換する関連ツール、CM6のPCM BANK変換ツール、CM6 tone dumperが存在した。
+- **確認済み（Roland公式CM-64 manual）:** Roland DT1は機種依存address spaceへdataを転送するSysEx方式であり、address/data/checksumを持つ。
+- **確認済み（二次資料）:** CM6/GSDをRCPと同時に読み込み、曲先頭の初期化SysExへ変換する実装が存在する。
+- **静的導出:** CM6のPCM BANK差異やLA/PCM領域の存在は、Section 31で確認したCM6のPCM領域が実用途を持つことと整合する。ただし、PCM Channel Volume 6 bytesや各gapの意味までは説明しない。
+- **未確認:** CM6/MTD/GSDの全byte offsetとfield定義を記載した公式ファイル形式仕様書。
+- **未確認:** MTD UserPatch領域、MTD/CM6のpadding、GSD Drum Setup stride内の4-byte gap、GSD末尾gapの正式な意味。
+- **未確認:** CM6 offset 0x5843..0x5848のPCM Channel Volume領域がupstream仕様上必須かどうか。
+- **未確認:** 直接コピーされる各control-file fieldの正式な許容byte範囲（0..127か、それ以外を含むか）。
+- **未確認:** Rolandの音源内部DT1 addressと、Recomposer control fileのbyte offsetの対応表。両者を同一視できる資料は見つかっていない。
+
+### 32.6 次の調査候補
+
+1. STed関連の旧配布アーカイブ・ツール説明に、CM6/GSDのfield定義やdump仕様が含まれるかを確認する。
+2. upstreamとValleyBell実装のCM6 parser差（特にPCM Channel Volume）を、関数全体の処理・送信対象まで照合する。
+3. GSDの各stride gapと末尾Master Tuneが、旧ツールや別実装で参照されているかを追加調査する。
+4. 正規サンプルの値域検証は、信頼できる公開サンプルの出所と配布条件を確認できた場合に限り、コード変更なしの静的解析対象として検討する。
+
+### 32.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
