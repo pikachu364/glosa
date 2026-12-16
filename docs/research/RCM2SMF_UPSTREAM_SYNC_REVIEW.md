@@ -602,3 +602,71 @@ Glosa の Cmd.YamahaParameter は Exclusive(..., 0, gt, vel) と、channel 引�
 - Glosa RcpConverter.cs（本調査ブランチ）
 - Glosa RcpConverterTests.cs（本調査ブランチ）
 - [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
+
+
+## 17. Yamaha D1/D2 既存テストと upstream 意味の fixture を byte-level で静的比較（2026-12-17）
+
+### 17.1 既存 Glosa テストが実際に検証している出力
+
+`AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise` のテスト本体を再確認した。入力列は D2(7E 00) → D0(02 01) → D1(11 4C) → D2(00 05) → D3(40 7F) であり、テストは SysEx を次の3件と完全一致で比較する。
+
+| 順 | 出力 byte 列 | 由来 |
+|---:|---|---|
+| 1 | `F0 43 10 4C 00 00 7E 00 02 F7` | 最初の D2。既定 device/model と base を使用した Yamaha parameter。checksum=02 |
+| 2 | `F0 43 11 4C 02 01 00 05 78 F7` | D0/D1 で更新後の D2。checksum=78 |
+| 3 | `F0 43 11 4C 02 01 40 7F F7` | D3。checksum なし XG parameter |
+
+これは現行 Glosa の割り当て D1=device/model、D2=parameter と整合する。特に2件目は `02 + 01 + 00 + 05 = 08` なので checksum は `(0x80 - 0x08) & 0x7F = 0x78`。1件目は `0x7E` の補数で `0x02` となる。テストソースにはこの3 byte 列が明示されている（ただし今回テストは実行していない）。
+
+### 17.2 upstream 意味のイベント列を現行 Glosa に入力した場合の静的導出
+
+第16.2節の upstream 意味の fixture を再掲する。
+
+1. D0 = `02 01`（Base）
+2. D2 = `11 4C`（Device/Model）
+3. D1 = `00 05`（Yamaha Parameter）
+4. D3 = `40 7F`（XG Parameter）
+
+現行 Glosa の `Cmd` 定義は D1=device、D2=parameter のままである。Writer の case と Exclusive helper を順に追うと、出力は次のようになる。
+
+| 入力イベント | 現行 Glosa での解釈 | 状態・出力 |
+|---|---|---|
+| D0 `02 01` | YamahaBase | base state を `02 01` に更新 |
+| D2 `11 4C` | YamahaParameter | **SysEx を1件出力**。device/model は未設定なので既定 `10 4C`、base は `02 01`、parameter は `11 4C` |
+| D1 `00 05` | YamahaDevice | device/model state を `00 05` に更新。SysEx は出さない |
+| D3 `40 7F` | XgParameter | SysEx を1件出力。device/model `00 05`、base `02 01` |
+
+従って、現行 Glosa の出力 byte 列は静的導出上、次の2件となる。
+
+- D2 として誤解釈された parameter 出力: `F0 43 10 4C 02 01 11 4C 20 F7`
+  - checksum 対象の合計は `02 + 01 + 11 + 4C = 60h`。checksum は `(0x80 - 0x60) & 0x7F = 0x20`。
+- D3 出力: `F0 43 00 05 02 01 40 7F F7`
+
+一方、upstream の同じ論理イベント列では D2 は device/model state 更新、D1 が Yamaha parameter SysEx となるため、期待出力は次の2件である。
+
+- D1: `F0 43 11 4C 02 01 00 05 78 F7`
+- D3: `F0 43 11 4C 02 01 40 7F F7`
+
+差分は明確である。現行 Glosa では本来 state 更新だけである D2 の位置に余分な SysEx が発生し、D1 の位置では parameter SysEx が発生せず、後続 D3 の device/model も `11 4C` ではなく `00 05` になる。
+
+### 17.3 根拠となる実装経路
+
+- Glosa `RcpConverter.cs` の Cmd 定義は `YamahaDevice = 0xD1`、`YamahaParameter = 0xD2`。
+- Glosa Writer は D1 で `yamahaDevice` state を更新し、D2 で既定値 `(0x10, 0x4C)` と `yamahaBase` を参照して Exclusive を生成する。
+- Glosa `Exclusive` は template の `0x83` で checksum 合計を初期化し、`0x84` で `(0x80 - sum) & 0x7F` を出力する。D2 case は channel 引数に定数 0 を渡すため、この template には track channel の未設定チェックもない。
+- upstream の固定コミットでは `EVENT_RCP` の D1 が YamPara、D2 が YamDev。YamDev は state 更新のみ、YamPara は `[0x43, ...yamDev, 0x83, ...yamBase, 0x80, 0x81, 0x84]` を作って SysEx 化する。
+- upstream の YamBase/YamDev/YamPara/XGPara はいずれも `chNo >= 0` の内側で処理される。既定値は device/model `10 4C)、base `00 00`。
+
+### 17.4 現段階の結論と確度
+
+- **確認済み（ソース・テスト記述）:** 既存 Glosa テストは旧割り当て D1=device、D2=parameter に基づき、SysEx 3件の byte 列を期待値として記述している。
+- **確認済み（実装読解）:** upstream 意味の D0/D2/D1/D3 fixture を現行 Glosa に与えると、D2 の位置で誤った Yamaha parameter SysEx が出て、D1 は device state 更新として処理される。
+- **静的導出:** 上記 fixture に対する現行 Glosa の出力は `F0 43 10 4C 02 01 11 4C 20 F7` と `F0 43 00 05 02 01 40 7F F7` の2件と予測される。これはコード経路・checksum 算式から導いた値であり、converter 実行で観測した結果ではない。
+- **確認済み:** upstream の期待出力は D1 parameter SysEx `F0 43 11 4C 02 01 00 05 78 F7` と D3 SysEx `F0 43 11 4C 02 01 40 7F F7`。
+- **未確認:** この fixture を実際に RCP2/G36 の両 converter に通した出力、実ファイル・実機・公式 player との比較。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- Glosa `src/Glosa.Core/Rcp/RcpConverter.cs`（本調査ブランチ）
+- Glosa `tests/Glosa.Tests/RcpConverterTests.cs` の `AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise`
+- [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
