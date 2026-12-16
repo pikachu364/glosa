@@ -264,3 +264,39 @@ Glosa は明示的な TrackEnd を処理する分岐を持つが、イベント�
 5. Unknown event Step Time: Writer 側の未知イベント処理と時刻更新を追加確認する。
 
 この優先順位は実装差の確認度に基づくもので、修正採用の承認や仕様判断を意味しない。
+
+
+## 11. Unknown event の Step Time と既存テストの再確認（2026-12-17）
+
+### 11.1 Glosa 側の時刻処理を確定
+
+Writer の `Convert` を追跡した結果、未知コマンドは switch の `default` で `st = 0` にされ、その後の共通処理でノート Gate の減算と `now += st` が実行される。したがって未知コマンドの Step Time は実際に失われる。
+
+upstream の `rcm_converter.js` は default 分岐で、command が `0xF0` 以上の場合にだけ `st=0` とし、`0x80～0xEF` の未知コマンドでは Step Time を残す。これにより、未知コマンドの後に続くイベントの tick が Glosa と upstream で異なる場合がある。
+
+### 11.2 既存テストが現在の挙動を固定している
+
+Glosa の既存テスト `ACommandRecomposerDoesNotDefineSendsNothingAndTakesNoTime` は、`0xC4` を Step Time 48 で挿入し、その後の Note On が tick 0 であることを期待している。
+
+ただし upstream では `0xC4` は単なる未知イベントではなく、`CMU_800` として個別に認識され、未サポート警告を出す分岐がある。その分岐では Step Time をゼロにしていない。よって、この既存テストは upstream と異なる時刻ポリシーを明示的に固定している。
+
+この差は「未知イベントを何も出力しない」ことと「未知／未サポートイベントの Step Time を進めない」ことを同じ扱いにしている点にある。イベントの MIDI 出力を抑制しても、時間を進めるかどうかは別の判断として扱う必要がある。
+
+### 11.3 既存テスト範囲の確認
+
+- `PressureAndProgramsGoToTheTracksChannel` は RCP2/G36 の両方をパラメータ化しているが、Key Pressure の keyShift 非適用や Bank Select のMSB/LSB両方出力を検証していない。
+- 同テストは BankPrgL（E1）のみを使い、CC#32 と Program Change のみを期待する。upstream の期待値（CC#0=0、CC#32=vel、Program Change）との差を直接検証する新テストが必要。
+- `AValuePastSevenBitsSendsNothingButStillTakesItsStep` は 7-bit 範囲外の値でもイベントの Step Time は進むことを確認している。これは「イベント値が無効」と「イベント自体が未知」を区別する参考になる。
+- テストソース内に明示的な TrackEnd 欠落ケースは見当たらない。
+- リポジトリの追跡ファイル一覧に .RCP/.G36 の実データ fixture は見当たらず、現行テストは `RcpBuilder` による合成ファイルを使っている。`RcpBuilder(g36: true)` は G36 の6バイトイベントを生成できる。
+
+### 11.4 次の検証候補
+
+1. 未知コマンド（例: upstream でも未定義の 0xA? / 0xB? 等、定義表を再照合して選定）を Step Time 付きで挿入し、後続 Note On の tick を比較する。
+2. 0xC4（CMU_800）については「未サポートだが認識済みイベント」として別ケースにし、upstream の Step Time 保持と Glosa の現行動作を比較する。
+3. 同じケースを RCP2 と G36 で作り、G36 の16-bit Step Time でも差が再現するかを確認する。
+4. TrackEnd のない最終ノートについて、最後のイベントの Step Time と Gate Time の組み合わせを変え、Note Off の有無と tick を明示的に比較する。
+
+### 11.5 訂正・精密化
+
+前節 10.1 では「Writer 側の未知イベント処理と時刻更新を追加確認」としていたが、この追跡で Glosa が未知コマンドの Step Time をゼロにすることまで確認できた。したがって本項で差分を確定する。なお upstream の「未知イベント」処理と `CMU_800` の個別処理は区別する。
