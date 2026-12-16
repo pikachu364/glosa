@@ -1897,3 +1897,82 @@ ValleyBell実装はPCM Channel Volume領域（offset `0x5843`）へのポイン�
 - 調査Markdownのみ更新。
 - 製品コード・テストコード変更なし。
 - テスト実行なし。
+
+
+## 31. CM6 / MTD / GSDの領域境界と最低ファイル長（2026-12-17）
+
+### 31.1 MTDの領域境界（upstream converterの静的計算）
+
+upstream `rcm_ctrl_converter.js` のMTD定義・slice範囲から、次の境界を確認した。endはexclusive。
+
+| 領域 | 開始 | 長さ | 終了 |
+|---|---:|---:|---:|
+| System Area | 0x0080 | 0x0017 | 0x0097 |
+| Patch Temporary | 0x00A0 | 0x0090 | 0x0130 |
+| Rhythm Setup Temporary | 0x0130 | 0x0100 | 0x0230 |
+| Timbre Temporary (8×0xF6) | 0x0230 | 0x07B0 | 0x09E0 |
+| Patch Memory (8×0x80) | 0x09E0 | 0x0400 | 0x0DE0 |
+| UserPatch（定義のみ・変換未使用） | 0x0DE0 | 不明 | 不明 |
+| Timbre Memory (64×0xF6、stride 0x100) | 0x0FE0 | 最終slice終端 0x4FD6 | 0x4FD6 |
+
+MTD最低長は `0x4FE0`。最後に実際にsliceされる範囲の終端 `0x4FD6` から最低長まで `0x0A` bytes残る。UserPatchはoffset `0x0DE0` として定義されているが、変換処理で参照されない。0x0DE0..0x0FDFがどのような正式領域・予約領域なのかは、ソースだけでは確定できない。
+
+### 31.2 CM6の領域境界
+
+| 領域 | 開始 | 長さ | 終了 |
+|---|---:|---:|---:|
+| LA System | 0x0080 | 0x0017 | 0x0097 |
+| Patch Temporary | 0x00A0 | 0x0090 | 0x0130 |
+| Rhythm Setup Temporary | 0x0130 | 0x0100 | 0x0230 |
+| Rhythm Setup Temporary 2 | 0x0230 | 0x0054 | 0x0284 |
+| Timbre Temporary (8×0xF6) | 0x0284 | 0x07B0 | 0x0A34 |
+| Patch Memory | 0x0A34 | 0x0400 | 0x0E34 |
+| Timbre Memory (64×0xF6、stride 0x100) | 0x0E34 | 最終slice終端 0x4E2A | 0x4E2A |
+| PCM Patch Temporary | 0x4E34 | 0x007E | 0x4EB2 |
+| PCM Patch Memory (16×0x98) | 0x4EB2 | 0x0980 | 0x5832 |
+| PCM System | 0x5832 | 0x0011 | 0x5843 |
+
+upstreamのCM6最低長は `0x5843` であり、PCM System領域の終端と一致する。従って、upstreamが要求する最低長は、upstream自身が実際にsliceする最後の領域までをちょうど含む。
+
+別実装ValleyBell/MidiConvertersの `ParseCM6File` は最低長 `0x5849` を要求し、offset `0x5843` にPCM Channel Volumeへのポインタも設定する。これは6-byte領域 `0x5843..0x5848` を追加で受理条件に含める差と整合する。upstreamはこの領域を参照しない。
+
+この差から分かるのは実装間の受理条件と利用領域の差までであり、0x5843..0x5848が正式仕様上必須か、予約領域か、別実装が必要以上に長さを要求しているかは未確定。
+
+### 31.3 GSDの領域境界
+
+| 領域 | 開始 | 長さ/stride | 最終終端 |
+|---|---:|---:|---:|
+| System Parameters | 0x0020 | 4 | 0x0024 |
+| Master Volume/Key Shift/Pan | 0x0024 | 3 | 0x0027 |
+| Reverb Parameters | 0x0027 | 7 | 0x002E |
+| Chorus Parameters | 0x002E | 8 | 0x0036 |
+| Part Parameters | 0x0036 | 16×0x7A | 0x07D6 |
+| Drum Setup 1 data slice | 0x07D6 | 0x0148 | 0x091E |
+| Drum Setup 2 data slice | 0x0922 | 0x0148 | 0x0A6A |
+| Master Tune pointer | 0x0A6E | 3 | 0x0A71 |
+
+Drum Setupはstride `0x14C` で配置されるが、変換器が各setupからsliceするのは `0x148` bytesである。各stride末尾の4 bytesはこのsliceに含まれない。2つ目のslice終端 `0x0A6A` からMaster Tune開始 `0x0A6E` までにも4-byte gapがある。
+
+upstreamの最低長 `0x0A71` はMaster Tune 3 bytesの終端と一致する。ただし、upstreamはMaster Tuneを参照せず、コメントで未実装としている。別実装もMaster Tuneへのポインタを保持するが、SysEx送信処理はコメントアウトされている。最低長は、実際に変換出力へ使う最後のbyteより3-byte領域分だけ先まで要求している。
+
+### 31.4 7-bit調査との関係
+
+- CM6/MTDのslice境界は、各領域サイズと最低長の関係を説明するが、値域（0..127）の保証にはならない。
+- GSDのPart/Drum変換でnibble化される値域は0..15になる。一方、System/Reverb/Chorus/Voice Reserveなどの直接コピー領域は値域検証がない。
+- GSDのMaster Tuneは最低長に含まれるが、変換には使われない。従って最低長チェックが成功しても、未使用領域のbyte値が妥当であることは保証しない。
+- CM6の別実装にあるPCM Channel Volume領域は、upstreamの最低長・出力対象外。これが7-bit制約の結論を変える証拠はない。
+
+### 31.5 確度・未解決事項
+
+- **確認済み（upstream source）:** MTD/CM6/GSDの主要領域開始位置・slice長・最低長。
+- **確認済み（別実装 source）:** CM6は最低長 `0x5849` とPCM Channel Volume offset `0x5843` を追加で扱う。GSDは最低長 `0x0A71`、Master Tune offset `0x0A6E` を保持する。
+- **静的導出:** CM6 upstream最低長はupstreamがsliceするPCM System終端と一致。GSD最低長は未使用Master Tuneの終端と一致。MTDは最後のslice終端後に10 bytes余る。
+- **未確認:** MTD UserPatch領域および各gap/reserved領域の正式な意味。
+- **未確認:** CM6 PCM Channel Volume 6 bytesの正式な仕様上の必須性。
+- **未確認:** GSD Drum Setup各stride末尾4 bytes、2つ目のDrum Setup後からMaster Tuneまでの4 bytesの意味。
+- **未確認:** 公式ファイル形式資料による領域定義・各fieldの許容値。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream `rcm_ctrl_converter.js`（固定commit `e7970973908ae2e49a64754a61fb1c395279f586`）
+- ValleyBell/MidiConverters `rcp2mid.c`（別実装。公式仕様ではない）
