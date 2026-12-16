@@ -1705,3 +1705,77 @@ Glosa READMEのPort Map設定には、Reset対象にチェックされた出力�
 - upstream `rcm_converter.js`（固定commit）— GSD/GSD2/CM6/MTD読み込みと制御SysEx最適化の呼び出し
 - Glosa `README.md` — Port MapのReset機能
 - Glosa `src/Glosa.Core/Rcp/RcpConverter.cs` — RCP/G36変換経路
+
+
+## 28. 初期値フィルターの比較範囲・sentinel・境界条件（2026-12-17）
+
+### 28.1 初期値テーブルの3種類の値
+
+`isSysExRedundant` は、テーブル値をすべて通常の初期値として扱っているわけではない。コード上、次の意味がある。
+
+- **0..127:** SysEx payload byteと完全一致する必要がある通常の初期値。
+- **-1:** 比較対象外（don't care）。条件式 `values[i] >= 0` がfalseになるため、その位置のpayload値は問わない。
+- **0x80:** 比較対象外ではなく、通常の7-bit SysEx data byteでは一致しないようにするsentinel。コメントも「0x80 never matches data bytes」と説明している。したがって、この位置を含むpayloadは通常の有効な7-bitデータなら一致判定を通らず、SysExは省略されない。
+
+この違いは重要。MT-32/CM-64のTimbre Memory（model 0x16 / addressH 0x08）の先頭10 byteは `-1` で、任意値を許容する。一方GS System Parameter（model 0x42 / addressH 0x40）の未確認領域は `0x80` で埋められ、該当範囲を含むメッセージを初期値一致として除外しない。
+
+### 28.2 ページごとの比較と境界
+
+照合はmodel ID → addressH → `index=(addrM<<7)|addrL` の順に行う。addressHごとに独立した配列を使い、配列内の `slice(index,index+payload.length)` とpayload長が一致しなければfalse（保持）になる。
+
+このため:
+- 未登録model IDは保持。
+- 未登録addressHは保持。
+- 登録済みでもindexが配列末尾を越えて、取得値がpayload長より短くなれば保持。
+- ページ末尾を越えたpayloadを、次のaddressHページへまたいで照合する処理はない。短いsliceとなるため保持される。
+- 登録済みpageが空配列の場合も、通常payload長とは一致しないため保持される。
+
+具体例としてMT-32/CM-64 System Area（model 0x16 / addressH 0x10）は、テーブルが空配列で「初期値がないので常に送る」とコメントされている。GS Drum Map Parameter（model 0x42 / addressH 0x49）も空配列で、別のDrum Setを持つ可能性があるため省略しないとコメントされている。
+
+### 28.3 フィルターが省略できる範囲
+
+- MT-32/CM-64 Patch Temporary Area（0x16/0x03）はPart設定とRhythm Setupの初期値を保持する。
+- MT-32/CM-64 Patch Memory（0x16/0x05）は128 Patch分の初期値パターンを生成している。
+- MT-32/CM-64 Timbre Memory（0x16/0x08）は64 Timbre分の比較配列を生成するが、各Timbreの先頭10 byteはwildcard（-1）。それ以外は0で埋める。
+- MT-32/CM-64 System Area（0x16/0x10）は初期値を持たず、常に送信。
+- GS System Parameter（0x42/0x40）は既知範囲を比較し、未確認領域を0x80 sentinelで保護する。
+- GS Patch Part Parameter（0x42/0x48）は先頭0x90 address分を0x80 sentinelとし、その後に16 Part分のSC-55 after GS reset初期値をnibble化して保持。
+- GS Drum Map Parameter（0x42/0x49）は常に送信。
+
+したがって、upstreamはすべてのRoland DT1を削るわけではない。初期値が明示的に定義され、かつpayload全体がその初期値（またはwildcard位置）と一致する範囲に限って省略する。
+
+### 28.4 malformed SysExに対する注意
+
+関数冒頭ではF0/F7と最小長を検査し、Roland DT1のmanufacturer/device/commandとaddress byteを検査する。ただしpayload byteすべてが7-bit（0x00..0x7F）であることを明示的には検証していない。
+
+そのため、GSテーブルの0x80 sentinelは「有効なSysEx data byteは7-bit」という前提のもとで一致しない設計。もし不正なpayload byte 0x80が与えられ、その位置のテーブル値も0x80なら、比較式上は一致し得る。通常のCM6/MTD/GSD変換でこのようなbyteが生成されるかは、ファイル形式の入力制約を含め別途確認が必要。現時点では実データで発生する不具合とは断定しない。
+
+またchecksum不正判定は初期値比較より前に実行されるため、payloadが初期値と一致していてもchecksumが不正ならtrue（redundant）となり除外される。逆に、checksumが正しくても未登録領域や長さ不一致なら保持される。
+
+### 28.5 Glosaへの含意
+
+Glosaで同等の最適化を実装する場合、単にRoland DT1をchecksum検査して初期値と比較するだけではupstream互換にならない。少なくとも次を区別する必要がある。
+
+1. 通常の初期値byte（完全一致必須）。
+2. wildcard（MT-32 Timbre Memoryの `-1` 相当）。
+3. 常に送信する領域（空ページ）。
+4. 比較不能・未登録・ページ境界外（保守的に保持）。
+5. 不正checksum（upstreamは除外）。
+6. 有効SysExの7-bit制約と、sentinel値の安全性。
+
+ただし初期値テーブルの機種適用範囲はSC-55 after GS resetやMT-32/CM-64の想定状態に依存する。異なるGS機器・互換機・電源投入直後の状態に対し同じ省略判定が正しいかは、実機・仕様資料で検証が必要。
+
+### 28.6 確度・未解決事項
+
+- **確認済み（upstream source）:** `-1` は比較対象外、`0x80` は通常の7-bit data byteと一致させないsentinel。
+- **確認済み（upstream source）:** addressHごとの配列で照合し、payload長が一致しない場合は保持。別pageへまたぐ比較はしない。
+- **確認済み（upstream source）:** MT-32/CM-64 System AreaとGS Drum Map Parameterは空テーブルで常に送信。
+- **確認済み（upstream source）:** MT-32/CM-64 Timbre Memoryは先頭10 byteをwildcardにする。
+- **確認済み（upstream source）:** GS Patch Part Parameterは先頭0x90 address分をsentinelとし、その後に16 Part分の初期値を持つ。
+- **静的導出:** sentinel 0x80は有効な7-bit payloadには一致しないが、payloadの7-bit検証自体は関数内にない。
+- **未確認:** CM6/MTD/GSD/GSD2の実ファイルが常に7-bit payloadを生成するか。フォーマット仕様とサンプルファイルで検証が必要。
+- **未確認:** SC-55以外のGS機器、互換機、GS Reset後以外の状態に対する初期値テーブルの妥当性。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream `rcm_ctrl_converter.js`（固定commit）— `initialValues`、`initialGsPartBytes`、`isSysExRedundant`
