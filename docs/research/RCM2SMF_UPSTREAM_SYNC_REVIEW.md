@@ -2871,3 +2871,78 @@ SC-55のBulk Dump表はMap番号0/1を49hのmiddle addressで表現し、SC-55�
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
 - Section 37～39の履歴は残し、本節でSC-55／SC-55mkII公式仕様による追加裏付けを記録。
+
+
+## 41. GSD Drum Setup の82音／83音境界と末尾4バイトの再調査
+
+### 41.1 既存upstream実装の範囲（再確認）
+
+- pinned upstream `rcm_ctrl_converter.js` は、各Drum Setupについて `buf.slice(index, index + 0x148)` を読み込む。
+- `0x148 = 328 = 82 × 4` bytesであり、各ノート4 bytes、82レコードを処理する。
+- 先頭ノート番号を27として配列へ格納するため、処理対象はnote 27..108。
+- 2 Setupの開始位置は `0x07D6` と `0x0922`、Setup間隔は `0x14C = 332 = 83 × 4` bytes。
+- よって、各Setupの読み取り範囲 `0x148` の直後から次Setup開始まで、4 bytesが残る。2 Setup全体の領域は `0x298 = 664 = 2 × 0x14C` bytes。
+- upstreamはこの末尾4 bytesを読み取り・出力していない。これはコードから確認できる事実であり、その4 bytesの意味までは説明しない。
+
+### 41.2 ValleyBell RCPFormat.txt の記述
+
+- ValleyBell/MidiConverters の固定コミット `af54e53696698c2f49f205fc9ed9068f1a82306d` にある `RCPFormat.txt` は、GSD Drum Setup領域を「2 drum sets, 14Ch bytes each」と記述する。
+- 同資料は各Setupについて「82 drum notes (notes 27..108), 4 bytes each」とし、「83rd entry is unknown」と注記している。
+- この記述は、upstreamの82レコード処理と一致する一方、83番目の4 bytesがSetupごとに存在することも認識している。
+- 同資料末尾のMaster Fine/Coarse Tuning領域は別の領域であり、Drum Setupの83番目の4 bytesとは混同しない。
+
+### 41.3 JMPlayerの独立調査による反証候補
+
+- JMPlayerの形式調査文書 `docs/formats/en/rcp.md`（コミット `da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b`）は、303曲の参照MIDIとの比較を根拠に、Drum Mapを「note 27から83 notes」と記述する。
+- 同文書は、2曲のGSDから生成したDrum Mapの16ブロックずつ、合計32ブロックが参照MIDIとbyte-identicalになったと報告している。
+- 同文書に対応する `rcpfilehandler.cpp` は `k < 83` として読み取り、`n = 27 + k` に格納する。したがって第83レコードはnote 109に対応する。
+- この実装は、upstreamが読み飛ばす各Setup末尾の4 bytes（`index + 0x148` ～ `index + 0x14B`）を第83レコードとして利用する。
+- 同文書は303曲の参照MIDIを使った大規模な比較結果を提示しており、単なるファイルサイズからの推測より強い反証候補である。ただし、ここでは同文書の報告内容とコードを静的に確認した段階であり、当該サンプル一式を独立に再実行して検証したわけではない。
+- JMPlayer文書はRCP v2の調査を対象とし、R36/G36等は未検証と明記している。この83レコード解釈をG36側へ一般化しない。
+
+### 41.4 数値上の整合性
+
+| 項目 | 値 | 意味 |
+|---|---:|---|
+| Setup stride | `0x14C` = 332 bytes | 83 × 4 bytes |
+| upstream read length | `0x148` = 328 bytes | 82 × 4 bytes |
+| trailing bytes per Setup | 4 bytes | 83番目の候補レコード |
+| Setup 1 start | `0x07D6` | note 27開始 |
+| Setup 2 start | `0x0922` | note 27開始 |
+| 83rd record note index | 109 | 27 + 82 |
+| both Setup total | `0x298` = 664 bytes | 2 × 83 × 4 |
+
+- 数値だけでは83番目の意味は確定しないが、JMPlayerの参照MIDI照合結果と組み合わせると、note 109の4パラメータを格納するレコードという解釈が有力になる。
+- 従来の「GSDは82音（27..108）」という説明は、upstreamが出力する範囲の説明としては正しい。一方、GSDファイルの物理レイアウト全体を表す説明としては不十分であり、83番目の候補レコードを除外していた。
+
+### 41.5 STed資料の確認と未解決点
+
+- STed v2.07のマニュアルは、GSDエディタとしてGE.x v0.60を外部起動することを記載するが、GSD Drum Setupのノート範囲や末尾レコードの意味は説明していない。
+- 同マニュアルの「リズムアサイン」には32音のキーナンバー設定が記載されるが、これはSTedのリズムトラック編集機能の説明であり、GSDの83レコード形式を示す証拠ではない。
+- SC-55公式資料のDrum Setupノート番号範囲0..127は、note 109を格納・送信できるアドレス範囲と矛盾しない。ただし、それだけでGSD末尾レコードの意味を証明するものではない。
+- **未解決:** GSDがnote 27から始まる設計理由。83レコード（27..109）である可能性が高まったが、なぜnote 27を起点とするかは一次資料で確認できていない。
+- **未解決:** upstreamが82レコードしか処理しない理由。仕様解釈の違い、歴史的な実装上の制限、単純な取りこぼしのいずれかは断定できない。
+- **未解決:** 83番目の値が全てのGSDで通常のnote 109パラメータとして使われるか、旧形式・特定機種向けの互換領域なのか。JMPlayerの2サンプル比較は有力だが、全ファイル形式・全機種の一般仕様を証明するものではない。
+
+### 41.6 暫定結論
+
+- **確認済み:** upstreamは各Setupの82レコード（note 27..108）のみを変換し、Setup末尾の4 bytesを読み飛ばす。
+- **確認済み:** ValleyBellの形式資料は末尾4 bytesを83番目の未知領域として記録している。
+- **有力な独立検証結果:** JMPlayerはその4 bytesをnote 109の第83レコードとして扱い、303曲の参照MIDI調査のうち2曲のDrum Map全32ブロックをbyte-identicalに再構築したと報告している。
+- **暫定判断:** GSDの物理レイアウトは「82音＋未知4 bytes」ではなく、「note 27..109の83レコード」である可能性が高まった。ただし、これはJMPlayerの独立調査結果に基づく暫定判断であり、GSD公式仕様として確定したわけではない。
+- この差はupstreamとの同期レビュー上の重要な潜在差分である。現段階では製品コード・テストを変更せず、実データまたは参照MIDIによる再検証課題として残す。
+
+### 41.7 参照資料
+
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell `RCPFormat.txt` pinned commit: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/RCPFormat.txt
+- JMPlayer `docs/formats/en/rcp.md` pinned commit: https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/docs/formats/en/rcp.md
+- JMPlayer `rcpfilehandler.cpp` pinned commit: https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/rcpfilehandler.cpp
+- STed v2.07 `STED2.MAN`: https://github.com/cat2151/STed2.07m/blob/master/STED207/STED2.MAN
+- STed v2.07 `SC55.DEF`: https://github.com/cat2151/STed2.07m/blob/master/STED207/SC55.DEF
+
+### 41.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
