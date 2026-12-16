@@ -445,3 +445,78 @@ Glosa の `Cmd.KeyPressure` (0xED) は `gt` を note number としてそのま�
 - **未実施:** 製品コード・テストコード変更、テスト実行、SMF 実ファイル比較。
 
 参照: [upstream rcm_converter.js（確認したコミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
+
+
+## 15. Yamaha D1/D2 の SysEx 生成経路と channel OFF 条件を追加照合（2026-12-17）
+
+### 15.1 Glosa の現行テスト入力は旧定義に合わせている
+
+AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise の入力列を再確認した。現行テストは次の順序でイベントを置いている。
+
+| イベント | 現行テストでの値・意味 |
+|---|---|
+| D2 | 7E 00 を Yamaha parameter として送信（既定 device/base を使用） |
+| D0 | 02 01 を base address として設定 |
+| D1 | 11 4C を device/model として設定 |
+| D2 | 00 05 を checksum 付き parameter として送信 |
+| D3 | 40 7F を checksum なし XG parameter として送信 |
+
+これは Glosa の現行 Cmd 定義（D1=device、D2=parameter）には整合するが、upstream の RCP イベント表とは逆である。upstream 定義に合わせる場合、テスト入力の意味を次のように組み替える必要がある。
+
+| 順序 | イベント | 値 | upstream の意味 |
+|---:|---|---|---|
+| 1 | D0 | 02 01 | Yamaha base address |
+| 2 | D2 | 11 4C | Yamaha device/model |
+| 3 | D1 | 00 05 | checksum 付き Yamaha parameter |
+| 4 | D3 | 40 7F | checksum なし XG parameter |
+
+### 15.2 SysEx の組み立て・checksum は Glosa に既存実装がある
+
+Glosa の Cmd.YamahaParameter は Exclusive ヘルパーを使い、テンプレート内の 0x83 で checksum の加算を開始し、0x84 で (0x80 - sum) & 0x7F を出力する。テンプレートは Yamaha manufacturer ID 43、device/model、base address、parameter address/value、checksum の順で構成されている。
+
+今回の入力値では checksum 対象は 02 01 00 05 であり、7-bit 合計は 8、checksum は 0x78 となる。従って upstream の役割定義に合わせた場合の期待 SysEx は次のとおり。
+
+- D1: F0 43 11 4C 02 01 00 05 78 F7
+- D3: F0 43 11 4C 02 01 40 7F F7
+
+**確認済み:** Glosa には checksum を含む Yamaha parameter SysEx の生成機構が既にある。D1/D2 のイベント役割を upstream に合わせても、少なくともこの例の checksum 算出方式そのものを新規実装する必要はない。主な変更候補はイベント ID の対応である。
+
+### 15.3 Yamaha 系イベントの channel OFF 条件にも実装差がある
+
+upstream の EVENT_RCP 変換処理をイベントごとに検索し、次の各ケースが chNo >= 0 の条件内に置かれていることを確認した。
+
+- YamBase (D0): Yamaha base address の状態更新
+- YamPara (D1): 既定値の初期化を含む Yamaha parameter SysEx の生成
+- YamDev (D2): Yamaha device/model の状態更新
+- XGPara (D3): XG parameter SysEx の生成
+
+一方、Glosa の Writer では Cmd.YamahaBase、Cmd.YamahaDevice、Cmd.YamahaParameter、Cmd.XgParameter の各 case に、同等の channel >= 0 判定が見当たらない。YamahaParameter の Exclusive テンプレートにも [ch] 置換子は含まれないため、channel OFF でも SysEx を生成し得る。D0/D2 の状態更新も channel OFF で行われ得る。
+
+この差は、第2.7節で扱った「Channel OFF トラックの SysEx」全般の判断と関連するが、Yamaha 系イベントに限れば upstream の抑止条件を個別に確認できた。upstream 互換性を採る場合、D1/D2 の ID 修正と channel OFF 条件の採否は別々にテストすべきである。
+
+### 15.4 D1/D2 の修正候補と期待値を分離する
+
+同じ fixture で次の2点を同時に変更すると、失敗時に原因を区別できない。
+
+1. D1/D2 のイベント ID 解釈を入れ替える。
+2. channel OFF 時の Yamaha state/SysEx 処理を upstream に合わせる。
+
+従ってテストは少なくとも次のように分ける。
+
+- **ID・byte 列テスト:** channel 有効のトラックで D0/D2/D1/D3 を順に置き、上記 D1/D3 の SysEx 全 byte を検証する。RCP2 と G36 の双方で実施する。
+- **channel OFF テスト:** channel OFF のトラックで D0/D2 の状態更新と D1/D3 の SysEx が発生するかを、Glosa 現状と upstream の挙動差として独立に検証する。
+- **既定値テスト:** D0/D2 を明示しない D1/D3 の場合に、Glosa の fallback（device/model 10 4C、base 00 00）が upstream の default settings と一致することを確認する。
+
+### 15.5 現段階の結論
+
+- **確認済み:** Glosa の既存 Yamaha テストは D1=device、D2=parameter という現行定義に沿った入力列であり、upstream の D1=parameter、D2=device とは逆。
+- **確認済み:** Glosa の Yamaha parameter checksum helper は今回の値に対して 0x78 を生成する構造であり、期待 byte 列と整合する。
+- **確認済み:** upstream は D0/D1/D2/D3 の全てで chNo >= 0 を要求する。Glosa の対応 case には同じ条件が見当たらない。
+- **確認済み:** upstream と Glosa の Yamaha default device/model (10 4C) および base address (00 00) は一致する。
+- **未確認:** RCP2/G36 fixture を実際に両 converter へ通した byte-level の比較、および実機・公式プレイヤーでの動作確認。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
+- [upstream index.html のイベント表示定義（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/index.html)
+- Glosa RcpConverter.cs と RcpConverterTests.cs（本調査ブランチ）
