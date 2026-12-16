@@ -1488,3 +1488,131 @@ Glosa:
 参照:
 - upstream rcm_converter.js（固定commit）— parseRcp、parseG36、convertRcmToSeqのusecPerBeat、SysEx setup分岐、addTempoEvents、makeMetaTempo
 - Glosa src/Glosa.Core/Rcp/RcpConverter.cs — ReadRcp2、ReadRcp3、Writer初期Tempo、Cmd.Tempo、AddTempoChanges、SmfTrack.Tempo
+
+
+## 26. 外部制御ファイルSysExのsetup measure・送信間隔・Tempo制御（2026-12-17）
+
+### 26.1 upstreamが外部制御ファイルを読む経路
+
+固定upstream commit e7970973908ae2e49a64754a61fb1c395279f586 の parseRcm は、RCP/G36/MCPを解析した後、次の順で外部制御ファイル名を調べる。
+
+1. MTD
+2. CM6
+3. GSD
+4. GSD2
+
+ignoreCtrlFile=trueなら読み込み処理を中断する。ファイル名が存在するのに controlFileReader が渡されていない場合は例外。readerでファイルを読み、各形式専用converterでSysEx配列へ変換する。ファイルが見つからない場合、または形式が不正な場合も例外となる。
+
+RCP2 HeaderにはCM6ファイル名（0x1C6..0x1D5）とGSDファイル名（0x1D6..0x1E5）がある。G36 HeaderにはCM6（0x298..0x2A7）、GSD（0x2A8..0x2B7）、GSD2（0x2B8..0x2C7）がある。MTDファイル名はMCP parser側のフィールドであり、今回対象のRCP2/G36のHeaderにはない。
+
+制御ファイルの変換:
+- CM6/MTD: MT-32/CM-64向けRoland DT1 SysEx群。
+- GSD/GSD2: GS向けRoland DT1 SysEx群。
+- MTDが存在する場合、setup構築時はCM6のSysEx群ではなくMTD側を採用する（コード上はelse-if）。RCP2/G36では通常MTD filename自体を持たない。
+- GSDとGSD2は両方存在すれば両方追加される。
+
+### 26.2 SysExの順序とReset
+
+defaultSettings:
+- resetBeforeCtrl=true
+- optimizeCtrl=true
+- extraSysexWait=true
+- ignoreCtrlFile=false
+
+生成順序:
+1. GSDまたはGSD2がある場合、resetBeforeCtrl=trueならGS Resetを追加。
+2. GSD SysEx群。
+3. GSD2 SysEx群。
+4. MTDまたはCM6がある場合、resetBeforeCtrl=trueならMT-32/CM-64 Resetを追加。
+5. MTD群、またはMTDがなければCM6群。
+
+GS Reset bytes: F0 41 10 42 12 40 00 7F 00 41 F7
+MT-32/CM-64 Reset bytes: F0 41 10 16 12 7F 00 00 00 01 F7
+
+optimizeCtrl=trueの場合、isSysExRedundantで不要と判定されたSysExを除外する。判定対象は主にRoland DT1（manufacturer 41、device 10、command 12）で、MT-32/CM-64およびGSの初期値テーブルとpayloadを比較する。初期値と一致するメッセージは除外される。checksum不正のDT1も関数上はredundant=trueとして除外される。Roland DT1以外はこの最適化対象ではない。
+
+最適化後のSysEx配列が空ならsetup measureは作られず、通常のtick 0初期Tempoだけが出力される。
+
+### 26.3 setup measureの長さ
+
+calcSetupMeasureTick(beatN, beatD, timeBase, minTick)の計算:
+
+- requiredTick = (3/4または6/8ならtimeBase*3、それ以外はtimeBase*4)
+- unit = beatN * timeBase * 4 / beatD（1小節のtick数）
+- setupTick = unit * trunc(requiredTick / unit)
+- setupTickがrequiredTickまたはminTickより小さい間、unitを加算する。
+- 呼び出し元のminTickはSysEx件数。従って各SysExに最低1 tickを割り当てられるよう、setupTick >= SysEx件数も保証する。
+
+例（timeBase=48）:
+| 拍子 | 1小節unit | requiredTick | SysEx件数が少ない場合のsetupTick |
+|---|---:|---:|---:|
+| 4/4 | 192 | 192 | 192 |
+| 3/4 | 144 | 144 | 144 |
+| 6/8 | 144 | 144 | 144 |
+| 2/4 | 96 | 192 | 192（2小節） |
+| 7/8 | 168 | 192 | 336（2小節） |
+| 5/4 | 240 | 192 | 240（1小節） |
+
+SysEx件数がsetupTickを超える場合は、setupTickを小節単位で増やす。例: timeBase=48、4/4、SysEx 193件なら192では不足するため384 tick。3/4または6/8で145件なら288 tick。
+
+### 26.4 各SysExの送信所要時間
+
+spaceEachSysExは各メッセージについて次を計算する。
+
+- UART送信時間: SysEx byte length * 10 bits * 1,000,000 / 31,250 microseconds（1 byteあたり0.32 ms）。
+- 上記に機種固有の追加待ち時間を加算。
+- 各SysExの時間比に応じてsetupTickを配分し、各メッセージに最低1 tickを割り当てる。
+- tick合計がsetupTickを超える場合は、usecPerBeatが最小のメッセージからtickを減らす。
+- tick合計がsetupTick未満なら、usecPerBeatが最大のメッセージ群へtickを加え、可能な限りsetupTick全体を使う。
+- 各メッセージのusecPerBeat = usec * timeBase / tick。
+
+追加待ち時間（コード上の条件）:
+- MT-32/CM-64（model 0x16）でAll Parameters Reset（addrH=0x7F）:
+  - extraSysexWait=true（isOldMt32として渡される）なら420 ms。
+  - falseなら50 ms。
+  - upstreamコメントはMT-32 Ver.1.07で420 msが必要と確認した旨を記載。
+- MT-32/CM-64の通常DT1:
+  - addrHが0x01..0x20かつextraSysexWait=trueなら40 ms。
+  - それ以外は20 ms。
+- GS（model 0x42）のGS Reset（address 40 00 7F）: 50 ms。
+- GSの通常DT1: 20 ms。
+- これら以外のmodel/addressはこの関数で特別な待ち時間を追加しない。
+
+### 26.5 Tempo slowdownと演奏開始位置
+
+最適化後SysExが1件以上ある場合:
+
+1. 全SysExのusecPerBeat最大値 maxUsecPerBeat を求める。
+2. tick 0のTempoを max(maxUsecPerBeat, Header Tempo由来usecPerBeat) とする。必要な場合だけ通常より遅いTempoになる。
+3. SysEx専用trackを作り、Track Nameは "SysEx from control file"。
+4. 最初のSysExはtick 0。以降は各SysExに割り当てたtick間隔で配置。
+5. SysExの累積tickはsetupTickになる。
+6. maxUsecPerBeat > 元Tempo由来usecPerBeatなら、累積tick位置で元Tempoへ戻すTempo meta eventを出す。
+7. 通常の各演奏trackは startTime + stShift から開始し、startTimeはsetupTickだけ進められる。
+8. SysEx専用trackのEOTはstartTime（setupTick）。これにより演奏trackの開始前にsetup measureを置く。
+
+Tempo slowdownが不要ならtick 0はHeader Tempoのままで、復帰Tempo eventは追加されない。Tempo slowdownが必要ならtick 0で遅くし、setupTickで元に戻してから通常trackの演奏を開始する。
+
+### 26.6 Glosaとの差
+
+Glosa RcpConverter.ToSmfは入力RCP2/G36のbyte列を受け取るが、upstreamのような外部controlFileReader引数を持たない。ReadRcp2/ReadRcp3はHeaderのCM6/GSD/GSD2ファイル名領域をSongへ取り込んでいない。Writer.Buildにも制御ファイル読み込み、制御ファイル由来SysEx track、setup measure挿入、setup用Tempo slowdownの処理はない。
+
+Glosaが読み込むHeader内のUser Exclusiveテンプレート（RCP2 0x406、G36 0xB18）や、トラック内のTrackExclusive/Roland/Yamahaイベントは別機能であり、外部CM6/GSD/GSD2から生成するsetup SysEx群とは同じではない。
+
+Glosaの再生機能にはPort Map設定に応じて曲開始前に出力機器のResetを送る機能がREADMEに記載されているが、これは出力機器側のResetであり、RCP/G36に添付されたCM6/GSD/GSD2の内容を読み込んでSMFへsetup measureとして挿入する処理とは区別する。
+
+### 26.7 確度・未解決事項
+
+- **確認済み（upstream source）:** RCP2/G36の外部制御ファイル名フィールド、reader呼び出し、SysEx生成、順序、reset、最適化、setupTick、送信時間配分、Tempo制御、通常trackの開始tick。
+- **確認済み（Glosa source）:** ToSmf APIとReadRcp2/ReadRcp3/Writerには外部control file読込・setup measure挿入経路がない。UserExclusiveとTrackExclusiveは別経路。
+- **静的導出:** timeBase=48の拍子別setupTick例はcalcSetupMeasureTickの式から計算。実converterでの出力検証はしていない。
+- **未確認:** Glosa全体の別コンポーネントで、RCP/G36の添付CM6/GSD/GSD2を独立して読み込む経路が存在するか。今回確認したRcpConverter内には存在しない。
+- **未確認:** 31,250 bps・10 bit/byteの送信時間と機種別追加待ちが、全対象機器・全個体で適切か。upstreamコメントで特定のMT-32 Ver.1.07についての確認記載はあるが、他機種全般の実機検証を意味しない。
+- **未確認:** 最適化でchecksum不正DT1を除外する挙動が意図された仕様か。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- upstream rcm_converter.js（固定commit）— defaultSettings、parseRcm、parseRcp、parseG36、convertRcmToSeq、calcSetupMeasureTick、spaceEachSysEx
+- upstream rcm_ctrl_converter.js（固定commit）— convertMtdToSysEx、convertCm6ToSysEx、convertGsdToSysEx、isSysExRedundant
+- Glosa src/Glosa.Core/Rcp/RcpConverter.cs — ToSmf、ReadRcp2、ReadRcp3、Writer.Build、UserExclusive/TrackExclusive処理
+- Glosa README.md — Port Mapによる曲開始前Resetの説明
