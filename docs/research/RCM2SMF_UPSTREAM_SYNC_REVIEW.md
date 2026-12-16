@@ -399,3 +399,49 @@ Glosa `RcpConverter.ReadRcp3` と upstream `parseG36` は、G36 の UInt32 track
 - **設計上の注意:** TrackEnd 欠落の変換テストは、まず RCP2/G36 それぞれ単一トラックで行う。
 - **未確認:** TrackEnd 欠落を含む複数トラック RCP2 の実ファイルで、実際にどのような境界問題が起きるか。
 - **未実施:** コード・テスト変更、テスト実行、実データ比較。
+
+
+## 14. BankPrg / BankPrgL と Polyphonic Key Pressure の出力差（2026-12-17）
+
+### 14.1 BankPrg / BankPrgL のイベント ID と upstream 出力
+
+upstream の `EVENT_RCP` は `BankPrgL=0xE1`、`BankPrg=0xE2` と定義する。upstream の変換処理は、どちらも Program Change の直前に Bank Select の MSB/LSB 2つの Control Change を送る。
+
+| RCP イベント | CC#0 (MSB) | CC#32 (LSB) | Program Change |
+|---|---:|---:|---:|
+| BankPrg (E2) | vel | 0 | gt |
+| BankPrgL (E1) | 0 | vel | gt |
+
+Glosa は `Cmd.BankProgram or Cmd.BankProgramLsb` の共通分岐で、E2 なら CC#0 のみ、E1 なら CC#32 のみを出し、その後 Program Change を送る。従って両方のイベントで、upstream が常に出すもう一方の Bank Select CC が欠ける。これは RCP2/G36 の入力 byte layout 差ではなく、共通 Writer の出力ポリシー差である。
+
+### 14.2 既存テストが保証する範囲
+
+既存テスト `ControllersAndProgramsAreSent` は E2 の CC#0 と Program Change のみを期待する。`PressureAndProgramsGoToTheTracksChannel(bool g36)` は E1 の CC#32 と Program Change のみを期待する。いずれも `[Theory]` の形式横断テストではない（後者は RCP2/G36 両方を実行する）。現行 Glosa の「片方の CC だけを送る」挙動はテストで固定されているが、upstream の「MSB/LSB 両方を送る」出力はテストされていない。
+
+### 14.3 Polyphonic Key Pressure (AFTER_K) の移調
+
+upstream `EVENT_RCP` は `AFTER_K=0xED` と定義する。変換時には入力 key と pressure value を7-bit化し、通常ノートと同じ `keyShift`（PlayBias を含む）を加えたうえで、範囲外なら12半音単位で MIDI note number の範囲へ折り返す。upstream ソースコメントは、この octave-folding を公式プレイヤーの挙動として説明している。
+
+Glosa の `Cmd.KeyPressure` (0xED) は `gt` を note number としてそのまま Polyphonic Key Pressure に出力し、track の `keyShift` / song の `PlayBias` を加えていない。したがって通常範囲内でも移調差が生じる。さらに範囲外入力の扱いも異なり、Glosa は `Seven(gt, vel)` が false ならイベントを出さない一方、upstream は `maskValues` で7-bit化してから移調・折り返しを行う。
+
+ただし、upstream の「公式プレイヤーが折り返す」という記述は実装コメントであり、今回独立した公式仕様書や実機で確認した事実ではない。通常範囲内の keyShift 適用はコード上の差として確定できるが、範囲外折り返しの互換性判断は追加根拠を要する。
+
+### 14.4 テスト設計案（未実装）
+
+1. E2 と E1 をそれぞれ RCP2/G36 で生成し、同一 tick に CC#0、CC#32、Program Change がこの順で出るか、値が表のとおりかを検証する。
+2. Key Pressure の key=60、PlayBias=2、track keyShift=-1（RCP raw keyShift 0x7F）を用い、出力 key=61 となるか確認する。これは通常範囲内の移調だけを検証する。
+3. 境界ケースとして key=0 に keyShift=-1、key=127 に keyShift=+1 を与え、upstream の octave-folding 結果と Glosa の現状を別々に記録する。境界ケースは仕様・公式プレイヤー根拠を確認するまで修正要件とはしない。
+4. 7-bit 範囲外の raw key / pressure を別ケースにし、upstream の mask と Glosa の reject の差を移調差と混同しない。
+5. すべて RCP2/G36 両形式で行う。両形式は parser で共通 Event へ正規化されるため、同じ意味のイベントが Writer で同じ出力になることも確認対象とする。
+
+### 14.5 現段階の結論
+
+- **確認済み:** upstream E2 は CC#0=vel / CC#32=0 / Program=gt、E1 は CC#0=0 / CC#32=vel / Program=gt。
+- **確認済み:** Glosa は E2/E1 とも該当する片方の Bank Select CC のみを出力する。
+- **確認済み:** 既存テストは E2/E1 の片方 CC 出力をそれぞれ期待しており、現行挙動を固定している。
+- **確認済み:** upstream の Polyphonic Key Pressure (ED) は keyShift/PlayBias を適用し、7-bit 化後に octave-folding する。
+- **確認済み:** Glosa の Polyphonic Key Pressure (ED) は keyShift/PlayBias を適用せず、範囲外値は Seven() で出力対象外になる。
+- **未確認:** octave-folding と7-bit mask が全公式 Recomposer player/version で一致するか。独立した仕様書・実機比較は未実施。
+- **未実施:** 製品コード・テストコード変更、テスト実行、SMF 実ファイル比較。
+
+参照: [upstream rcm_converter.js（確認したコミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
