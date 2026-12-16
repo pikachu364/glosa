@@ -1844,3 +1844,56 @@ Section 28で確認した通り、`isSysExRedundant` はpayload byteを7-bit検�
 
 参照:
 - upstream `rcm_ctrl_converter.js`（固定commit）— `convertMtdToSysEx`、`convertCm6ToSysEx`、`convertGsdToSysEx`、`makeSysEx`、`checkSum`、`isSysExRedundant`
+
+
+## 30. 別実装によるCM6/GSD検証と7-bit制約の照合（2026-12-17）
+
+### 30.1 比較対象と位置付け
+
+upstreamとは別の公開実装として、ValleyBell/MidiConverters の `rcp2mid.c` を確認した。これは独立した変換実装であり、公式ファイル形式仕様そのものではない。したがって、upstreamとの一致は実装上の相互裏付けとして扱い、正式仕様の証明とは区別する。
+
+参照ファイル: https://github.com/ValleyBell/MidiConverters/blob/master/rcp2mid.c
+
+### 30.2 CM6
+
+別実装の `GetFileVer` は、ファイル先頭の識別文字列とCM6識別位置を確認してfileVer `0x10` と判定する。`ParseCM6File` はさらにfileVerが `0x10` であること、ファイル長が `0x5849` 以上であることを検査する。その後は各領域へのポインタを設定するだけで、LA/PCMデータ領域の全byteを走査して7-bit範囲を検証する処理は見当たらない。
+
+同実装のCM6変換では、System、Patch Temporary、Rhythm Setup、Timbre Temporary、Patch Memory、Timbre Memory、およびPCM領域をRoland SysEx出力へ渡す。ここでもデータ領域の全byteに対する7-bit検証は確認できない。
+
+upstreamとのサイズ差に注意:
+- upstream `convertCm6ToSysEx`: 最低 `0x5843` bytes。
+- ValleyBell `ParseCM6File`: 最低 `0x5849` bytes。
+
+ValleyBell実装はPCM Channel Volume領域（offset `0x5843`）へのポインタも保持するが、upstream側の変換対象には同領域が含まれていない。従って、この6-byte差は実装間の受理条件差として記録する。どちらが正式仕様に忠実かは、仕様書未確認のため未確定。
+
+なお、ValleyBell側で確認したのはCM6であり、MTD形式の独立検証にはならない。
+
+### 30.3 GSD
+
+別実装の `ParseGSDFile` はfileVer `0x11` と最低長 `0x0A71` を検査し、System/Reverb/Chorus/Part/Drum各領域へのポインタを設定する。領域内byteの7-bit検証は見当たらない。
+
+`Gsd2MidTrk` では、
+- System、Reverb、Chorusの値をSysEx出力へ直接渡す。
+- Voice ReserveはPart Parameter領域から抽出して直接SysEx出力へ渡す。
+- Part Parameterはfield単位のbit抽出・再構成を行う。
+- Drum Setupは値を並べ替えた後、`Bytes2NibblesHL` で上位/下位nibbleへ変換する。
+
+`Bytes2NibblesHL` は各byteを `(byte >> 4) & 0x0F` と `byte & 0x0F` に分けるため、その出力は必ず0..15となる。一方、直接渡すSystem/Reverb/Chorus/Voice Reserve値は、入力byteを7-bitへ制限する処理を経ない。
+
+これはSection 29で確認したupstreamのGSD処理と概ね一致する。特に「直接コピー領域」と「nibble化領域」が分かれる点は別実装でも確認できた。
+
+### 30.4 7-bit制約に関する結論の更新
+
+- **実装間で相互確認:** CM6/GSDの主要データ領域について、少なくとも2つの公開変換実装で全byteの7-bit検証は見つからない。
+- **実装間で相互確認:** GSDの一部領域は直接コピーされ、Part/Drum系の一部はbit抽出またはnibble化される。
+- **静的導出:** 直接コピー領域に0x80以上のbyteが含まれる入力を受け付けた場合、7-bit外の値がSysEx出力へ到達し得る。
+- **未確認:** 正式なCM6/MTD/GSD仕様が直接コピー領域を0..127に制限しているか。
+- **未確認:** 実際の正規ファイルで7-bit外の値が存在するか。
+- **未確認:** ValleyBell実装とupstreamのファイル長差が、仕様上の必須末尾領域の扱いによるものか、実装上の差か。
+- **未確認:** MTDについて、別実装で同等の検証を行える公開コードまたは仕様資料。
+
+### 30.5 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品コード・テストコード変更なし。
+- テスト実行なし。
