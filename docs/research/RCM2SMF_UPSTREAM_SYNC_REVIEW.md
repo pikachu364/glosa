@@ -2262,3 +2262,65 @@ GE.x本体のソースや完全な操作マニュアルは今回確認できて�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+## 35. GE.xの位置付けと追加Tuning領域に関する公式SC-55資料の照合（2026-12-17）
+
+### 35.1 STed資料で確認できるGE.xの位置付け
+
+STed v2.07のSTED2.DOCとSTED2.MANを再確認した。
+
+- STED2.DOCはge060.Lzhを「GS/GM control Data Editor Version 0.60」、作者TAKA-P、1994/95年として記載する。
+- 同資料の説明では、GE.xはRecomposer/98 v2.5xの機能の一つであるGS/GM Controller部をX680x0上で再現・拡張したもの。
+- STED2.MANの「SC55 CON」項目では、GE.x v0.60を子プロセスとして起動すること、PATHの通った場所に置くことを説明し、GE.xを「GSDエディタ」と明記する。
+- STed2.07mリポジトリのSTED207ディレクトリ一覧にはSTED2.DOC、STED2.MAN、音源定義ファイル等はあるが、ge060.Lzh / GE.x本体は含まれていない。
+
+このため、GE.xがGSD編集用ツールであること、およびRecomposerのGS/GM Controller機能を再現・拡張する目的だったことは資料上確認できる。一方、今回参照できたSTedリポジトリ内にはGE.x本体やその内部実装資料はなく、GSDの各byte offsetや追加Tuning領域の処理をGE.xから直接確認することはできなかった。
+
+### 35.2 Roland公式SC-55資料が示すMaster Fine/Coarse Tune
+
+Roland公式SC-55 Owner's ManualのMIDI Implementationには、SC-55が受信可能なRPNとして以下が記載されている。
+
+- RPN 0 (00 00): Pitch Bend Sensitivity
+- RPN 1 (00 01): Master Fine Tuning。Data Entry MSB/LSBを使用。
+- RPN 2 (00 02): Master Coarse Tuning。Data Entry MSBを使用。
+- RPN Null (7F 7F): RPN/NRPN選択解除。
+
+同資料はRPN MSB/LSBをCC#101/100で指定し、Data Entryで値を送る手順も説明する。従って、Master Fine Tuning / Master Coarse Tuningという機能自体はSC-55の公式MIDI仕様で裏付けられる。
+
+ただし、これはMIDIでのRPN制御仕様であり、RecomposerのGSDファイル内の保存形式を規定するものではない。特に、GSD offset 0x0A6Eの3 bytesがRPN 1の2 bytesとRPN 2の1 byteに対応する可能性は考えられるものの、現時点でそのbyte順・値表現・符号・初期値を示す一次資料は見つかっていない。従って、この対応付けは仮説に留める。
+
+また、Roland公式SC-55 Owner's Manualの本文ではMaster Tune（全体の基準ピッチ）と各PartのFine Tuneを別の操作として説明している。GSD offset 0x0020の4-byte System Parameterと、offset 0x0A6Eの追加Fine/Course Tuning領域を同一視しない方がよい。
+
+### 35.3 upstreamのコメントと公式仕様の関係
+
+upstream rcm_ctrl_converter.jsのGSD変換末尾には、Master Fine Tune / Master Course Tuningについて「universal SysExを追加する必要があるか」とするコメントがあり、実際のSysEx生成処理はない。
+
+ValleyBell版もoffset 0x0A6EをmasterTuneとして保持するが、変換処理では出力コードがコメントアウトされている。コメントはRecomposer 3.0が追加Master Tuning設定のSysExを送信していないように見える、という観察を記載する。
+
+これらは、少なくとも両変換実装が当該3 bytesを通常のGSD→SysEx変換に反映していないことを示す。一方、Roland公式SC-55がRPN 1/2を受信する事実は、当該領域のGSD保存仕様やRecomposerがそれらを送信したかどうかを証明しない。RPNとUniversal SysExは異なるMIDIメッセージ方式であり、upstreamコメントも方式の確定には至っていない。
+
+### 35.4 確度・未解決事項
+
+- **確認済み（STed資料）:** GE.x v0.60はTAKA-P作、1994/95年のGS/GM Control Data Editorとして紹介される。
+- **確認済み（STed資料）:** GE.xはRecomposer/98 v2.5xのGS/GM Controller機能をX680x0上で再現・拡張するものと説明される。
+- **確認済み（STed資料）:** STedはGE.xをGSDエディタと呼び、子プロセスとして起動する。
+- **確認済み（リポジトリ内容）:** STed2.07mの公開STED207ディレクトリにはGE.x本体は含まれていない。
+- **確認済み（Roland公式SC-55 MIDI Implementation）:** SC-55はRPN 1 Master Fine TuningとRPN 2 Master Coarse Tuningを受信できる。
+- **確認済み（upstream/ValleyBell）:** GSD offset 0x0A6Eの追加Tuning領域は通常の変換SysEx出力に使われていない。
+- **仮説:** GSD offset 0x0A6Eの3 bytesがMaster Fine Tune 2 bytes + Master Coarse Tune 1 byteを保持する可能性。ただしbyte順・符号・値形式の根拠は未確認。
+- **未確認:** GE.xの実装または完全な操作マニュアルにおける0x0A6E領域の読み書き。
+- **未確認:** Recomposer/98が追加Tuning領域をどのMIDIメッセージ方式（RPN、Universal SysEx、その他）で音源へ送っていたか。
+- **未確認:** 0x0A6E領域が必須データか、任意データか、互換性のために確保された領域か。
+
+### 35.5 参照資料
+
+- STed v2.07 STED2.DOC: https://github.com/cat2151/STed2.07m/blob/master/STED207/STED2.DOC
+- STed v2.07 STED2.MAN: https://github.com/cat2151/STed2.07m/blob/master/STED207/STED2.MAN
+- Roland公式SC-55 Owner's Manual（MIDI Implementation）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland公式SC-55 Owner's Manual（Master Tune操作）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+
+### 35.6 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
