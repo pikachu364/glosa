@@ -2324,3 +2324,102 @@ ValleyBell版もoffset 0x0A6EをmasterTuneとして保持するが、変換処�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 36. GSD Drum Setupの4パラメータとRoland公式SC-55資料の照合（2026-12-17）
+
+### 36.1 upstreamがGSDから生成するDrum Setup SysEx
+
+upstream `rcm_ctrl_converter.js` の `convertGsdToSysEx` を再確認した。
+
+- GSDにはDrum Setup領域が2つあり、各領域から82音×4項目（Level / Panpot / Reverb / Chorus）を読み取る。
+- 4項目はそれぞれ128要素の配列へ配置され、GSDの82音分は配列index 27..108へ入る。
+- 各128要素の配列は先頭64要素・後半64要素に分割し、各値を上位/下位nibbleへ変換して送信する。
+- 1 Drum Setupにつき8 SysEx（4項目×2 packet）、2 Drum Setup合計16 SysEx。
+- Map 1（i=0）の送信先は次の通り。
+  - Level: `49 02 00` / `49 03 00`
+  - Panpot: `49 06 00` / `49 07 00`
+  - Reverb Depth: `49 08 00` / `49 09 00`
+  - Chorus Depth: `49 0A 00` / `49 0B 00`
+- Map 2（i=1）は各アドレスのmiddle byteに0x10を加え、`49 12`、`49 16`、`49 18`、`49 1A` を使用する（各2 packet）。
+
+### 36.2 Roland公式SC-55資料とのアドレス照合
+
+Roland公式SC-55 Owner's ManualのDRUM MAP PARAMETER表（PDF p.83）には、128要素のDrum Map bulk dump領域が次のように記載されている。
+
+- `49 00 00`: PLAY KEY NUMBER
+- `49 02 00`: LEVEL
+- `49 04 00`: ASSIGN GROUP NUMBER
+- `49 06 00`: PANPOT
+- `49 08 00`: REVERB DEPTH
+- `49 0A 00`: CHORUS DEPTH
+- `49 0C 00`: Rx. NOTE ON/OFF
+- `49 0E 00`: DRUM MAP NAME
+
+同表は各parameter blockのサイズを`00 02 00`（2 packet）としている。これはupstreamが使用するMap 1のアドレスと一致する。Map 2のアドレスはMap 1のmiddle byteに0x10を加えた配置であり、Roland公式資料のMap番号定義（0=MAP1、1=MAP2）とも整合する。
+
+同じ公式マニュアルのDRUM SETUP PARAMETER表（PDF p.82）は、個々のドラム音に対するparameter addressを別形式で示している。
+
+- `41 02 rr`: LEVEL
+- `41 04 rr`: PANPOT
+- `41 05 rr`: REVERB DEPTH
+- `41 06 rr`: CHORUS DEPTH
+
+ここで`rr`はドラムパートのnote number（00H..7FH）。従って、Level/Panpot/Reverb/Chorusという4項目の意味はRoland公式資料で裏付けられ、upstreamの`49 xx 00`は個別parameter addressではなく、128要素分を送るDrum Map bulk dump blockのアドレスと解釈できる。
+
+### 36.3 82音と128音の差、およびゼロ埋め
+
+upstreamは各parameterについて128要素の配列を作成し、GSDの82値をindex 27..108へ配置する。従って出力配列では次の範囲が0のまま残る。
+
+- index 0..26: 27要素
+- index 27..108: GSD由来の82要素
+- index 109..127: 19要素
+
+Roland公式SC-55資料はDrum Map bulk dumpを128要素（`00 02 00`、2 packet）として規定し、個別parameter表もnote number 0..127を許容する。これはupstreamが128要素の領域を送る理由と整合する。
+
+ただし、公式資料からはGSDの82値がなぜindex 27..108に対応するのか、また残り46要素がGSD形式上の未使用領域なのか、Recomposer側の固定範囲なのかまでは確認できない。ゼロ埋めはupstreamコードの動作として確定するが、その形式上の理由は未確定である。
+
+### 36.4 NRPNとの照合上の注意
+
+Roland公式SC-55 Owner's ManualのMIDI Implementation（PDF p.75）は、ドラム音単位で受信可能なNRPNとして次を掲載している。
+
+- NRPN MSB/LSB `1A 7F`: TVA level of drum instrument
+- NRPN `1C rr`: Panpot of drum instrument
+- NRPN `1D rr`: Reverb send level of drum instrument
+
+同じNRPN一覧にはChorus Send Levelに相当するドラムNRPN項目が見当たらない。一方、公式のDrum Setup Parameter表およびDrum Map bulk dump表にはChorus Depthが明記されている。
+
+従って、Chorus Depthは公式GS SysExのDrum Setup parameterとして確認できるが、今回参照したSC-55のNRPN一覧から同じ機能のNRPN制御まで確認できたとは言えない。SysExで設定できることとNRPNで設定できることを同一視しない。
+
+### 36.5 GSDから出力されない他のDrum Map項目
+
+Roland公式のDrum Map bulk dump表には、upstreamがGSDから生成する4項目以外にも、PLAY KEY NUMBER、ASSIGN GROUP NUMBER、Rx. NOTE ON/OFF、DRUM MAP NAMEが存在する。
+
+upstreamのGSD変換では、今回確認したGSD Drum Setup領域からこれらの項目を生成していない。これは「SC-55にその機能がない」という意味ではなく、少なくとも当該GSD変換ルーチンがこの領域から出力していないという範囲の事実である。GSD内の別領域に相当値があるか、Recomposer/GE.xが別の経路で設定していたかは未確認。
+
+### 36.6 確度・未解決事項
+
+- **確認済み（upstream）:** GSD Drum Setupの4項目はLevel/Panpot/Reverb/Chorusであり、各82値を128要素配列のindex 27..108へ配置する。
+- **確認済み（upstream）:** 128要素配列の残り46要素は0で初期化される。
+- **確認済み（Roland公式SC-55資料）:** Drum Map bulk dumpの`49 02`、`49 06`、`49 08`、`49 0A`はそれぞれLevel、Panpot、Reverb Depth、Chorus Depth。
+- **確認済み（Roland公式SC-55資料）:** Drum Map bulk dump blockは128要素・2 packetであり、Map 1/Map 2の区別がある。
+- **確認済み（Roland公式SC-55資料）:** 個別parameter表では`41 02 rr`、`41 04 rr`、`41 05 rr`、`41 06 rr`が同じ4項目に対応する。
+- **確認済み（Roland公式SC-55資料）:** MIDI ImplementationのNRPN一覧にはドラムLevel、Panpot、Reverbが掲載されるが、同一覧にドラムChorus項目は見当たらない。
+- **確認済み（upstreamと公式資料の照合）:** upstreamのMap 1 SysExアドレスは公式SC-55 Drum Map bulk dump表と一致する。
+- **未確認:** GSDの82値がindex 27..108に置かれる歴史的・形式的理由。
+- **未確認:** 0..26および109..127のゼロ埋め領域がGSD仕様上の未使用領域なのか、Recomposerの固定変換仕様なのか。
+- **未確認:** GSD内にPLAY KEY NUMBER、ASSIGN GROUP NUMBER、Rx. NOTE ON/OFF、DRUM MAP NAMEに相当する情報が別途存在するか。
+- **未確認:** SC-55以外のGS音源で、同じDrum Map bulk dump parameter配置・受信範囲が完全に一致するか。
+
+### 36.7 参照資料
+
+- Roland公式SC-55 Owner's Manual（DRUM MAP PARAMETER bulk dump表、PDF p.83）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland公式SC-55 Owner's Manual（DRUM SETUP PARAMETER表、PDF p.82）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland公式SC-55 Owner's Manual（MIDI Implementation / NRPN表、PDF p.75）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- upstream rcm_ctrl_converter.js（pinned commit e7970973908ae2e49a64754a61fb1c395279f586）: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+
+### 36.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
