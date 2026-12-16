@@ -146,3 +146,14 @@ upstream の定義は明確に反転している。G36 は rcm2smf 内で RCP �
 - Recomposer の全バージョンで同じイベント定義であることは未証明。
 - D1/D2 の現行テストは RCP2 fixture であり、G36 の回帰テストが必要。
 - ここに記載した暫定評価は、実データ・テスト実行後に更新する。
+
+
+## 8. D1/D2 に関する独立資料
+
+ユーザー提供の Recomposer 98 解析資料:
+
+- [Yamaha D1/D2 Recomposer 98 V3 調査ログ](https://github.com/pikachu364/S-MU2000-private-data/blob/analysis/recomposer95-disasm/報告書/Yamaha_D1_D2_Recomposer98_V3/ログ/README.md)
+
+同資料の内部イベントハンドラー解析では、D2 が device/model pair を保持し、D1 が checksum 付き Yamaha parameter serializer を呼び出す構造が報告されている。これは rcm2smf の D1=YamPara / D2=YamDev と整合する独立の傍証である。
+
+ただし、同資料自身が留保しているとおり、Recomposer 98 内部イベント ID と外部 RCP/G36 のイベント ID が同一であること、また読み書き双方で同じ対応であることはまだ確定していない。したがって、D1/D2 の判断根拠は「upstream のイベント定義と Recomposer 98 の内部解析が一致する」であり、外部ファイル仕様の完全な証明とは区別する。
