@@ -670,3 +670,112 @@ Glosa の Cmd.YamahaParameter は Exclusive(..., 0, gt, vel) と、channel 引�
 - Glosa `src/Glosa.Core/Rcp/RcpConverter.cs`（本調査ブランチ）
 - Glosa `tests/Glosa.Tests/RcpConverterTests.cs` の `AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise`
 - [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
+
+
+## 18. E6（MIDI Channel）による channel OFF 復帰と Yamaha イベントの分離（2026-12-17）
+
+### 18.1 E6 の値変換は Glosa/upstream で一致
+
+Glosa Writer の `Cmd.MidiChannel` case:
+- GT が 0〜32 の場合に処理する。
+- `midiCh = gt - 1` とする。
+- `channel = midiCh >= 0 ? midiCh % 16 : -1`。
+- `midiCh >= 0` の場合は `port = midiCh / 16`。GT=0 の場合は既存 port を維持する。
+
+upstream の `EVENT_RCP.MIDI_CH` case も同じ変換:
+- GT 0〜32 を受け付ける。
+- `midiCh = gt - 1`。
+- `chNo = midiCh >= 0 ? midiCh % 16 : -1`。
+- `midiCh >= 0` の場合に `portNo = Math.trunc(midiCh / 16)`。GT=0 では portNo を維持する。
+
+従って次の対応は両者で一致する。
+
+| E6 GT | 内部 MIDI channel | channel state | port |
+|---:|---:|---|---:|
+| 0 | -1 | OFF | 直前の port を維持 |
+| 1 | 0 | channel 1 | 0 |
+| 16 | 15 | channel 16 | 0 |
+| 17 | 16 | channel 1 | 1 |
+| 18 | 17 | channel 2 | 1 |
+| 32 | 31 | channel 16 | 1 |
+
+Glosa 既存テスト `AChannelChangeToNoneSilencesTheTrackUntilItIsGivenOneAgain` は E6 GT=0 で OFF にし、E6 GT=1 で復帰する流れを検証している。`AChannelChangePast16MovesTheTrackToTheNextPort` は GT=18 で port B/channel 2 に移ることを検証している。今回の調査ではテストを実行していない。
+
+### 18.2 Yamaha イベントの channel OFF gating は E6 とは別の差分
+
+upstream 固定コミットでは、RCP/G36 の Yamaha 関連4イベントがすべて `if (chNo >= 0)` の内側にある。
+
+- D0 / YamBase: Base address state 更新を抑止
+- D2 / YamDev: Device/Model state 更新を抑止
+- D1 / YamPara: Yamaha parameter SysEx 出力を抑止
+- D3 / XGPara: XG parameter SysEx 出力を抑止
+
+対して現行 Glosa Writer では、D0/D1 の state 更新、D2 の Yamaha parameter SysEx、D3 の XG SysEx のいずれにも `channel >= 0` 相当の条件がない。D2 の Exclusive 呼び出しは channel 引数に定数 0 を渡し、template に channel placeholder `0x82` も含まれないため、track channel OFF でも出力可能である。D3 は直接 `smf.SysEx` を呼び、同様に channel OFF を判定しない。
+
+従って、E6 変換が一致していても、OFF 中の Yamaha イベントを処理する条件は一致していない。
+
+### 18.3 E6 復帰を使った状態保持の分離テスト案
+
+以下はコード変更ではなく、将来のテスト設計案。いずれも RCP2 と G36 の両方で同じ論理イベント列を構成できる。
+
+**A. OFF 中の D0 state 更新が無視されるか**
+
+1. Track header channel = OFF（-1）
+2. D0 = `02 01`
+3. E6 GT=1（channel 1 に復帰）
+4. D3 = `40 7F`
+
+期待:
+- upstream: OFF 中の D0 は無視されるため、D3 は default base `00 00` を使用。
+- 現行 Glosa: D0 が OFF 中でも state を更新するため、D3 は base `02 01` を使用。
+
+**B. OFF 中の D3 が出力されないか**
+
+1. Track header channel = OFF（-1）
+2. D3 = `40 7F`
+3. E6 GT=1（channel 1 に復帰）
+4. D3 = `40 7F`
+
+期待:
+- upstream: 最初の D3 は出力せず、復帰後の D3 のみ出力。
+- 現行 Glosa: 両方の D3 を出力する。
+
+**C. OFF 中の D2（Device/Model）state 更新が無視されるか**
+
+D1/D2 の意味を upstream に合わせた後に実施する。現状は Glosa D2 が parameter と解釈されるため、D2 の state 更新だけを独立して比較できない。
+
+1. Track header channel = OFF
+2. D2 = `11 4C`（upstream Device/Model）
+3. E6 GT=1
+4. D3 = `40 7F`
+
+期待:
+- upstream: OFF 中の D2 を無視し、D3 は default device/model `10 4C`。
+- D1/D2 mapping と gating を修正した Glosa: 同じく default `10 4C`。
+- mapping だけを直して gating を直さない場合: D3 は `11 4C` を使うため差が残る。
+
+**D. OFF 中の D1（Yamaha Parameter）SysEx 抑止**
+
+D1/D2 の意味を upstream に合わせた後に実施する。
+
+1. Track header channel = OFF
+2. D0 = `02 01`、D2 = `11 4C`（どちらも OFF 中なので upstream は無視）
+3. D1 = `00 05`（OFF 中なので SysEx を出さない）
+4. E6 GT=1
+5. D1 = `00 05`（復帰後なので default device/base を使って出力）
+
+このケースでは「OFF 中の状態更新抑止」と「OFF 中の SysEx 抑止」を同じ fixture に混ぜると原因の切り分けが難しくなるため、A〜C と別テストにするのが望ましい。
+
+### 18.4 結論・確度・未解決事項
+
+- **確認済み（両ソース）:** E6 GT の 0〜32 の変換、channel OFF の表現、channel 1〜16 と port A/B の算出は一致する。
+- **確認済み（既存テスト記述）:** Glosa は E6 GT=0 で OFF、GT=1 で channel 1 に復帰するテストを持つ。port B/channel 2 への変更テストも存在する。
+- **確認済み（ソース）:** upstream は D0/D1/D2/D3 を channel active 時だけ処理する。現行 Glosa は該当 Yamaha case で同じ gating を行っていない。
+- **未確認:** E6 の後に出る MIDI Port meta event の細部を含む RCP2/G36 実出力比較。
+- **未確認:** 上記 A〜D の fixture を実際に両 converter で実行した出力。
+- **未実施:** 製品コード・テストコード変更、テスト実行。
+
+参照:
+- Glosa `src/Glosa.Core/Rcp/RcpConverter.cs` の `Cmd.MidiChannel` case と Yamaha cases
+- Glosa `tests/Glosa.Tests/RcpConverterTests.cs` の channel change tests
+- [upstream rcm_converter.js（固定コミット）](https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_converter.js)
