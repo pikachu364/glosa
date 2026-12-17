@@ -3221,3 +3221,81 @@ Roland SC-55 Owner's ManualのDrum Set Table（pp.69–71）では、次の範�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 46. GSDのRx Channel値とPart／Block番号の対応
+
+### 46.1 GSD Part Block +0x02 → GS Rx Channel
+
+- upstream pinned `rcm_ctrl_converter.js` の `makeSysExsForPatch(bytes, ...)` は、Part Blockの `bytes[0x02]` を `nibblize(bytes[0x02])` で2 nibbleに分け、GS Part Parameterのデータ列へ配置する。
+- `+0x02` に対してチャンネル番号の加算・減算・並べ替え・OFF変換は行わない。nibble化はGS Bulk Dumpのデータ表現に合わせる処理で、元の8-bit値自体は変えていない。
+- Roland公式SC-55 Owner's ManualのPart Parameter表では、`40 1n 02` が `Rx. CHANNEL`、値域は `00..10`、説明は「1 - 16, OFF」。
+- よって、コード経路と公式値域を照合すると、GSD Part Block `+0x02` はGS Rx Channel値を同じ数値で保持するフィールドと解釈できる。
+- 対応は次のとおり：
+
+| GSD +0x02 / GS Data | 意味 |
+|---:|---|
+| `0x00` | MIDI Channel 1 |
+| `0x01` | MIDI Channel 2 |
+| ... | ... |
+| `0x0E` | MIDI Channel 15 |
+| `0x0F` | MIDI Channel 16 |
+| `0x10` | OFF |
+
+- 注意：これはGS Part Parameterの値の意味であり、MIDIメッセージのstatus byteに使う0-based channel nibbleとは別の表現。例えばGSデータ値 `0x00` はMIDI Channel 1を表す。
+
+### 46.2 Part Blockの配列順とGS Block番号
+
+- upstreamのGSD変換はPart Blockをファイル上の順番 `i=0..15` で読み、GS Patch Parameterのアドレス算出時に次の対応配列を使う：
+  `[1,2,3,4,5,6,7,8,9,0,10,11,12,13,14,15]`
+- これはファイル上のPart Block順（Part 1～16）を、GSのBlock番号へ変換する表。
+- Roland公式SC-55 Owner's Manualは、GS Patch Parameterの `n` をBlock number 0..Fと定義し、Partとの対応を明記している：
+  - Part 1 → Block 1
+  - Part 2..9 → Block 2..9
+  - Part 10 → Block 0
+  - Part 11..16 → Block A..F
+- 従って、GSD Block index 9（10番目のPart Block）がGS Block 0（Part 10）へ送られ、index 0..8がBlock 1..9、index 10..15がBlock A..Fへ送られる。
+- 重要：GS Block番号はPart Parameterのアドレス選択子であり、MIDI Rx Channel値ではない。Part 10がBlock 0だからといって、MIDI Channel 1へ変換されるわけではない。受信チャンネルは独立した `+0x02` の値で決まる。
+
+### 46.3 ValleyBell実装との照合
+
+- ValleyBell/MidiConverters `rcp2mid.c`（pinned commit `af54e53696698c2f49f205fc9ed9068f1a82306d`）の `GsdPartParam2BulkDump()` も、`partData[0x02]` を `partMem[0x04]` へ直接コピーし、コメントを `Rx. Channel` としている。
+- 同関数は `partData[0x15]` を次の形で変換する：
+  `((partData[0x15] & 0x03) << 5) | (partData[0x15] ? 0x10 : 0x00)`
+  これはupstreamのMAP選択bit＋Drum Part有効bitの組み立てと一致する（GS Bulk Dumpの8-bit値としてのbit位置）。
+- ValleyBellの `Gsd2MidTrk()` は、GSD Part Blockの順番を保って `partParams[curChn * 0x7A]` を読み、GSアドレス用には `CHN2PART` 配列 `[1,2,3,4,5,6,7,8,9,0,A,B,C,D,E,F]` を使う。
+- したがって、Part 10だけBlock 0へ移す対応は、upstreamとValleyBellの両実装で一致する。
+- これは2つの実装のコード上の一致を示す。両者が同じRecomposer仕様資料を参照したか、完全に独立した実機検証を行ったかまでは、このコードだけでは断定しない。
+
+### 46.4 受信チャンネルとDrum Mapの独立性
+
+- GSD Part Block内では、`+0x02` がRx Channel、`+0x15` がUse For Rhythm Partに使われる。
+- upstreamはそれぞれをGS Part Parameterの別フィールドへ符号化する。
+- Roland公式SC-55表でも、`40 1n 02`（Rx Channel）と `40 1n 15`（Use For Rhythm Part）は別アドレス。
+- したがって、次の3つは区別する必要がある：
+  1. GSD配列のPart Block index（0..15）
+  2. GS Patch ParameterアドレスのBlock番号（Part 10だけ0、その他は1..F）
+  3. MIDI Rx Channel値（0..16、0..15がChannel 1..16、16がOFF）
+- Drum Map選択（OFF/MAP1/MAP2）はさらに別のPart属性であり、Rx ChannelやBlock番号から推定できない。
+
+### 46.5 確認済み事項・未解決事項
+
+- **確認済み:** upstreamはGSD `+0x02` をRx Channel値として直接GS Patch Parameterへ格納する。変換はnibble化のみ。
+- **確認済み:** Roland公式SC-55の `40 1n 02` は値 `00..10`、意味はChannel 1..16およびOFF。
+- **確認済み:** GSDのPart Block配列はPart 1..16順で、GS Blockアドレスへ変換する際にPart 10をBlock 0へ移す。
+- **確認済み:** ValleyBell実装も `+0x02` をRx Channelとして直接コピーし、Part 10→Block 0の対応を使う。
+- **確認済み:** Rx Channel、Block番号、Drum Map指定はそれぞれ別の概念・フィールド。
+- **未解決:** GSD形式の一次仕様書に、`+0x02` の許容値・予約値が明記されているか。現時点ではRoland GS側の正式パラメータ表と変換コードの一致から解釈している。
+- **未解決:** 実ユーザーGSDでChannel OFFやPart 10以外のDrum Part設定が使われた実例。Section 44のTEST.GSDは合成fixtureなので実利用例の根拠にはしない。
+
+### 46.6 参照資料
+
+- Roland SC-55 Owner's Manual, MIDI Implementation, Patch Parameters: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell/MidiConverters pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+
+### 46.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
