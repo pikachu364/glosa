@@ -3637,3 +3637,119 @@ NRPNはCC#99（MSB）・CC#98（LSB）で選択し、CC#6（Data Entry MSB）で
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 50. GSD Part BlockのDestination Controllers（+0x37..+0x78）
+
+### 50.1 GSD側の6組の配置
+
+GSD Part Blockの`+0x37`から6組のDestination Controllerデータが連続する。各組は11 bytesで、次の範囲を占める。
+
+| 組 | GSD開始offset | GSD終端offset（含む） | upstream/ValleyBellの識別 |
+|---:|---:|---:|---|
+| 0 | `+0x37` | `+0x41` | MOD |
+| 1 | `+0x42` | `+0x4C` | BEND |
+| 2 | `+0x4D` | `+0x57` | CAf / CAT |
+| 3 | `+0x58` | `+0x62` | PAf / PAT |
+| 4 | `+0x63` | `+0x6D` | CC1 |
+| 5 | `+0x6E` | `+0x78` | CC2 |
+
+各組の11 bytesは、SC-55のPatch Parameter表にある対応Controller Functionの11項目と並びが一致する。
+
+### 50.2 Roland公式SC-55 Patch Parameterとの対応
+
+Roland公式SC-55 Owner's ManualのPatch Parameter表では、Controller Functionごとに11個の制御先パラメータが定義される。
+
+| Controller Function | GSアドレス範囲 | 11項目の意味（共通順） |
+|---|---|---|
+| MOD | `40 1n 00..0A` | Modulationによる音色制御 |
+| BEND | `40 1n 10..1A` | Pitch Bendによる音色制御 |
+| CAT | `40 2n 20..2A` | Channel Aftertouchによる音色制御 |
+| PAT | `40 2n 30..3A` | Polyphonic Aftertouchによる音色制御 |
+| CC1 | `40 2n 40..4A` | CC1 Controller Numberで指定されたCCによる音色制御 |
+| CC2 | `40 2n 50..5A` | CC2 Controller Numberで指定されたCCによる音色制御 |
+
+各組の11項目は同じ順序である。
+
+| 項目index | 機能 | 値域・単位（SC-55公式表） |
+|---:|---|---|
+| 0 | Pitch Control | `28..58`、-24..+24 semitones |
+| 1 | TVF Cutoff Control | `00..7F`、-9600..+9600 cents |
+| 2 | Amplitude Control | `00..7F`、-100.0..+100.0% |
+| 3 | LFO1 Rate Control | `00..7F`、-10.0..+10.0 Hz |
+| 4 | LFO1 Pitch Depth | `00..7F`、0..600 cents |
+| 5 | LFO1 TVF Depth | `00..7F`、0..2400 cents |
+| 6 | LFO1 TVA Depth | `00..7F`、0..100.0% |
+| 7 | LFO2 Rate Control | `00..7F`、-10.0..+10.0 Hz |
+| 8 | LFO2 Pitch Depth | `00..7F`、0..600 cents |
+| 9 | LFO2 TVF Depth | `00..7F`、0..2400 cents |
+| 10 | LFO2 TVA Depth | `00..7F`、0..100.0% |
+
+注意点：
+
+- Roland公式表ではMOD/BENDは`40 1n`、CAT/PAT/CC1/CC2は`40 2n`のアドレス帯に配置される。
+- `n`はPart Block番号ではなく、公式表の定義に従うGS Block番号。PartとBlockの対応はSection 46を参照。
+- CC1/CC2の入力Controller NumberはPart Parameter `40 1n 1F`/`20`で指定される（Section 49）。ここでのCC1/CC2 Destination Controller群は、その入力値をどの音色パラメータへ反映するかを定義する側である。
+- CATはChannel Aftertouch、PATはPolyphonic Aftertouchを表す。ValleyBellのコメント表記CAf/PAfは同じ入力種別を指すものとして対応づけた。
+
+### 50.3 11-byte GSD組から12-byte GS Bulk Dump領域への変換
+
+upstream pinned `rcm_ctrl_converter.js` は、6組を次の処理でGS Bulk Dump用nibble列へ変換する。
+
+- ループ回数：6
+- GSD source index：`0x37 + i * 11`
+- GSDから読む長さ：11 bytes
+- 各組の出力：12 bytes相当（24 nibbles）
+- sourceの先頭3 bytesをnibble化
+- 4 byte目に補完値を挿入
+- sourceの残り8 bytesをnibble化
+
+補完値は次のとおり。
+
+| 組 | 入力 | 4 byte目の補完値 |
+|---|---|---:|
+| MOD | Modulation | `0x00` |
+| BEND | Pitch Bend | `0x00` |
+| CAT | Channel Aftertouch | `0x40` |
+| PAT | Polyphonic Aftertouch | `0x40` |
+| CC1 | CC1 | `0x00` |
+| CC2 | CC2 | `0x00` |
+
+6組の出力は`6 × 12 = 72` bytes相当、すなわち144 nibbles。Section 49で確認した前段40 bytes相当（80 nibbles）と合わせて、Partデータ全体は112 bytes／224 nibblesになる。upstreamは224 nibblesを128 nibblesずつ2 packetに分けて送信する。
+
+### 50.4 ValleyBell実装との比較
+
+ValleyBell/MidiConverters pinned `rcp2mid.c` の`GsdPartParam2BulkDump()`は、次の計算で同じ配置を行う。
+
+- source：`srcPos = 0x37 + curCtrl * 0x0B`
+- destination：`dstPos = 0x28 + curCtrl * 0x0C`
+- source先頭3 bytes → destination先頭3 bytes
+- destination offset `+0x03`に補完値
+- source残り8 bytes → destination offset `+0x04..+0x0B`
+
+補完値は`curCtrl == 2 || curCtrl == 3`の場合のみ`0x40`、それ以外は`0x00`。この条件はupstreamの`(i === 2 || i === 3) ? 0x40 : 0x00`と一致する。
+
+ValleyBellはコメントに`verified with Recomposer 3.0 PC-98`と記載している。これは補完値の挿入方法についての実機系統での検証根拠として重要だが、コメントだけでは検証に用いたGSDファイル、機種・ROMバージョン、観測方法、各補完値の意味までは再現できない。
+
+### 50.5 補完byteの解釈と限界
+
+- **確認済み:** GSDは各Controller Functionについて11 bytesを保持し、upstream/ValleyBellは各組を12 bytes相当のBulk Dump領域へ展開する。
+- **確認済み:** 追加byteの値はMOD/BEND/CC1/CC2が`0x00`、CAT/PATが`0x40`で両実装一致。
+- **確認済み:** Roland公式SC-55 Patch Parameter表には各Controller Functionにつき11個の制御先項目があり、上記の機能順と対応する。
+- **推定:** 12-byte単位のBulk Dump配置に含まれる追加位置は、公式個別Parameter表の11項目には直接現れないレイアウト上の追加slotと考えられる。ただし、Roland公式表はこのslotを「reserved」等と明記していないため、意味を確定しない。
+- **未解決:** CAT/PATだけ補完値が`0x40`となる理由。ValleyBellのRecomposer 3.0 PC-98検証コメントはあるが、値の意味・内部動作は未確認。
+- **未解決:** GSD一次仕様書による6組の11-byte構造、Bulk Dump側12-byte stride、補完値の明示的な定義。
+- **未解決:** 実ユーザー作成GSDにおける6組の設定分布、範囲外値の扱い、SC-55以外のGS機種での互換性。
+- **未実施:** Glosa側の実装との完全比較、実ファイルを使った変換結果比較、テスト実行。今回も製品ソース・テストコードは変更していない。
+
+### 50.6 参照資料
+
+- Roland SC-55 Owner's Manual, MIDI Implementation / Patch Parameters, 特に`40 1n 00..1A`、`40 2n 20..5A`: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell/MidiConverters pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+
+### 50.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
