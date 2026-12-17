@@ -3299,3 +3299,119 @@ Roland SC-55 Owner's ManualのDrum Set Table（pp.69–71）では、次の範�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 47. GSD Part BlockのMono/Poly・Assign Mode・Rhythm Part bit packing
+
+### 47.1 Roland公式GS Part Parameterとの対応
+
+Roland公式SC-55 Owner's ManualのPart Parameter表は、次の3項目を独立したアドレスとして定義する。
+
+| GS Address | Parameter | Data値 | 意味 |
+|---|---|---|---|
+| `40 1n 13` | MONO/POLY MODE | `00..01` | `00=Mono`、`01=Poly` |
+| `40 1n 14` | ASSIGN MODE | `00..02` | `00=SINGLE`、`01=LIMITED-MULTI`、`02=FULL-MULTI` |
+| `40 1n 15` | USE FOR RHYTHM PART | `00..02` | `00=OFF`、`01=MAP1`、`02=MAP2` |
+
+- ここで `n` はPartのGS Block番号。Block番号とMIDI Rx Channelは別のフィールドである（Section 46）。
+- `+0x13` はMono/Poly Mode、`+0x14` はAssign Mode、`+0x15` はRhythm Partの使用設定に対応する。
+- 公式表の値域はそれぞれ1 bit、2 bit、2 bitで表現可能な範囲と整合する。
+- SC-55の公式表はMono/Poly Modeの値域を00..01、Assign Modeを00..02、Use for Rhythm Partを00..02と定義する。
+
+### 47.2 upstreamのnibble構成
+
+upstream pinned `rcm_ctrl_converter.js` の `makeSysExsForPatch(bytes, ...)` は、Part Parameterのnibble列10・11を次の式で作る。
+
+```js
+nibbles.push(
+  ((bytes[0x13] & 0x01) << 3) |
+  ((bytes[0x15] & 0x03) << 1) |
+  ((bytes[0x15] > 0) ? 0x01 : 0x00),
+  bytes[0x14] & 0x03
+);
+```
+
+各nibbleの意味は次のとおり。
+
+- nibble 10のbit 3：GSD `+0x13` のbit 0（Mono/Poly Mode）。
+- nibble 10のbit 2..1：GSD `+0x15` の下位2 bit（Rhythm Map選択値）。
+- nibble 10のbit 0：GSD `+0x15` が0より大きいかどうか（Rhythm Part有効フラグ）。
+- nibble 11のbit 1..0：GSD `+0x14` の下位2 bit（Assign Mode）。
+- nibble 11のbit 3..2：この式では常に0。
+
+この後、upstreamはnibble列をGS Bulk Dumpのデータとして送る。したがって、ここでのnibble 10・11はGSの8-bit値を上位・下位nibbleに分けた構成に相当する。
+
+### 47.3 ValleyBell実装とのbyte単位の照合
+
+ValleyBell/MidiConvertersの `GsdPartParam2BulkDump()` は、GS Part Parameterのbyte `partMem[0x05]` を次のように組み立てる。
+
+```c
+partMem[0x05] = (partData[0x13] & 0x01) << 7;
+partMem[0x05] |= ((partData[0x15] & 0x03) << 5) |
+                 (partData[0x15] ? 0x10 : 0x00);
+partMem[0x05] |= (partData[0x14] & 0x03);
+```
+
+upstreamの2 nibbleを上位・下位の順に結合すると、次のbyteになる。
+
+```text
+(nibble10 << 4) | nibble11
+= ((+0x13 & 1) << 7)
+  | ((+0x15 & 3) << 5)
+  | ((+0x15 > 0) ? 0x10 : 0)
+  | (+0x14 & 3)
+```
+
+これはValleyBellの `partMem[0x05]` の式と一致する。
+
+- upstream：GSデータbyteを2つのnibbleとして直接構成する。
+- ValleyBell：8-bit byteを構成した後、`Bytes2NibblesHL()` で上位・下位nibbleへ分割する。
+- 両者は実装表現こそ異なるが、入力値に対するbit配置は同じ。
+- ValleyBellのコメントも、各bit領域を `Mono/Poly Mode`、`Rhythm Part Mode`、`Assign Mode` と区別している。
+
+### 47.4 正常値での対応例
+
+| GSD +0x13 | GSD +0x14 | GSD +0x15 | GS Part設定byte | 解釈 |
+|---:|---:|---:|---:|---|
+| `0` | `0` | `0` | `0x00` | Mono / Single / Rhythm OFF |
+| `1` | `0` | `0` | `0x80` | Poly / Single / Rhythm OFF |
+| `1` | `1` | `0` | `0x81` | Poly / Limited-Multi / Rhythm OFF |
+| `1` | `2` | `1` | `0xB2` | Poly / Full-Multi / MAP1 |
+| `1` | `2` | `2` | `0xD2` | Poly / Full-Multi / MAP2 |
+
+- 例のbyte値は、上記の変換式を静的に評価したもの。コンバーター実行結果や実機出力を測定した値ではない。
+- MAP1/MAP2の選択は、`+0x15` の下位2 bitだけではなく、同フィールドが0より大きいかどうかも別bitとして符号化される。
+- そのため、`+0x15=0` はRhythm Part無効、`+0x15=1` はMAP1有効、`+0x15=2` はMAP2有効という2要素の表現になる。
+
+### 47.5 値域外データの扱いと限界
+
+- upstreamは `+0x13` を `& 0x01`、`+0x14` を `& 0x03`、`+0x15` のMap値を `& 0x03` でマスクする。これらの値について、変換前の範囲検証やエラー返却は行わない。
+- `+0x15` の有効フラグは下位2 bitではなく元のbyte全体に対する `> 0` 判定である。そのため、値3以上の入力は、公式仕様で定義されたOFF/MAP1/MAP2以外の状態を生成し得る。
+- 例として `+0x15=4` はMap選択bitが0になる一方、有効フラグは1になる。これは正常値0..2の意味から外れた符号化であり、MAP1/MAP2/OFFのいずれかとして解釈できるとは限らない。
+- `+0x14=3` も公式表の値域00..02から外れるが、コード上は下位2 bitをそのまま出力する。
+- したがって、コードが値をマスクして出力することと、その値がGSD形式として有効であることは区別する必要がある。
+
+### 47.6 確認済み事項・未解決事項
+
+- **確認済み:** Roland公式SC-55 Owner's Manualは、`40 1n 13` をMono/Poly Mode（00=Mono、01=Poly）と定義する。
+- **確認済み:** 同マニュアルは、`40 1n 14` をAssign Mode（00=Single、01=Limited-Multi、02=Full-Multi）と定義する。
+- **確認済み:** 同マニュアルは、`40 1n 15` をUse for Rhythm Part（00=OFF、01=MAP1、02=MAP2）と定義する。
+- **確認済み:** upstreamはGSD `+0x13`、`+0x14`、`+0x15` をそれぞれ対応するbit領域へ変換する。
+- **確認済み:** ValleyBell実装のbyte構築式は、upstreamのnibble 10・11を結合した値とbit単位で一致する。
+- **確認済み:** 正常値の範囲外に対する明示的な検証は、対象コード上では確認できない。
+- **未解決:** GSDの一次仕様書で、これら3フィールドのoffset・bit定義・予約値が直接記載されている資料。
+- **未解決:** 実ユーザー作成GSDで各Mode値がどの程度使用されているか。Section 44のTEST.GSDは合成fixtureのため、実利用頻度の根拠にはしない。
+- **未解決:** 値域外のGSDデータをRecomposer本体がどう扱うか。変換コードのマスク動作だけから、RecomposerやGS音源の受理・解釈を推定しない。
+
+### 47.7 参照資料
+
+- Roland SC-55 Owner's Manual, Part Parameters `40 1n 13`～`40 1n 15`: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-55ST Owner's Manual, Part Parameter `40 1x 15` and simultaneous MAP1/MAP2 use: https://cdn.roland.com/assets/media/pdf/SC-55ST_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell/MidiConverters pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+
+### 47.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
