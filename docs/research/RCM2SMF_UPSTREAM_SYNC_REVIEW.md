@@ -4680,3 +4680,61 @@ SH-2 listingの `0x1115DE-0x1115E4` は、`0x00421561` のbyteを読み、値が
 3. PART+操作前後のsnapshot差分は、capture timingと他の操作状態が統制されたデータが得られるまで相関として扱う。
 
 今回もMU2000側のstate調査とGSD offset競合は分離する。ValleyBell `+0x79` とJMPlayer `+0x00` の競合は引き続き保留。製品ソース・テストコードの変更およびテスト実行は行っていない。
+
+
+## 61. SH-2 helper 0x00145674の呼び出し規約と13-byte record参照を追加調査（2026-12-17）
+
+### 61.1 調査対象と方法
+
+対象:
+- `S-MU2000-private-data/ram-dumps/script2.txt`
+- blob SHA: `1f937cf8e386fbfe561a69f88a528575ccdf3cee`
+- `S-MU2000-private-data/ram-dumps/script1.txt`
+- blob SHA: `d9cad5c76dcd71fdaceb187636e39eaab6c31955`
+
+前回のSection 60で確認した `0x00145674` 呼び出し箇所を再抽出し、call直前のR0/R1/R2等の設定、JSR delay slot、および呼び出し後の処理を比較した。またGitHub repository code searchで `145674`、`0042158F`、`mu2000_flash.bin`、`sh2dis.py` を検索したが、このrepository内の追加一致は得られなかった。
+
+### 61.2 0x00145674の複数call site
+
+script2には少なくとも次の呼び出しがある。
+
+| call site | R2 | call直前/ delay slotで確認できる値 | 備考 |
+|---|---|---|---|
+| `0x10AC36-0x10AC3A` | `0x00145674` | R1=`0x004215E4+0x12`、delay slotでR0=`0x01074A00` | call後に別helper `0x001471A8` を呼ぶ |
+| `0x111AA4-0x111AB0` | `0x00145674` | R14を基準にした処理。R0はPC-relative word `0x061D`をロード後、delay slotで `R0 += R14` | record/offset由来のaddress計算を含む |
+| `0x112388-0x11239A` | `0x00145674` | R0=`0x004215E4+0x0116+13*n`、R1=`0x01074CB0` | nは `*(uint8_t *)(0x004215E4+0x0E)` |
+| `0x112B44-0x112B4C` | `0x00145674` | R1=`0x004215E4+0x12`、delay slotでR0=R4 | 後続で別経路のhelper `0x0014716C` 等を呼ぶ |
+| `0x112B64-0x112B68` | `0x00145674` | R1=`0x01074B79`、delay slotでR0=R4 | 直前の条件分岐により別のR1を選択 |
+
+SH-2の `JSR @Rn` はdelay slot命令を実行するため、上表ではcall命令直後の命令も引数設定として扱った。
+
+### 61.3 helperの役割について言えること
+
+**確認済み**
+- `0x00145674` は同じlisting内の複数箇所から呼ばれる共通helperである。
+- call siteによってR0/R1の値は異なる。特に `0x112380` 系では、`0x004215E4` を起点とする13-byte stride record内の計算addressがR0に置かれ、R1には `0x01074CB0` が置かれる。
+- 別のcall siteではR1に `0x004215E4+0x12` が置かれ、R0には `0x01074A00` またはR4由来の値が置かれる。
+- したがって、このhelperは固定の単一address専用ではなく、複数のsource/destination候補またはcontextを引数で受け取る汎用処理である可能性がある。
+
+**未確定**
+- R0/R1のどちらがsource、destination、object、または別種のparameterなのか。
+- helperがcopy、初期化、比較、登録、変換のどれを行うか。
+- 13-byte recordの各fieldの意味。
+- helper内部が `0x0042158F` を参照するかどうか。
+
+call siteの引数配置だけからcopy関数などと断定することはできない。helper本体の命令列が必要である。
+
+### 61.4 0x0042158Fとの関係
+
+- 今回もscript2の範囲内に `0x0042158F` のliteral address参照は見つからなかった。
+- helper `0x00145674` の引数に `0x004215E4` 由来のaddressが渡ることは確認できたが、`0x0042158F` はそのbaseより `0x55` byte前である。
+- helperが `0x0042158F` を間接参照する証拠はない。現段階では両者を同じ構造体・stateとして扱わない。
+
+### 61.5 調査上の制約と次の手順
+
+- script1/script2はcall site周辺を選択して逆アセンブルした断片であり、`0x00145674` の関数本体を含まない。
+- GitHub code searchでもhelper本体や元の `mu2000_flash.bin`、disassembler scriptの追加公開ファイルは見つからなかった。これはrepository内の検索結果であり、他branch・他repository・未indexファイルの不存在証明ではない。
+- 次に必要なのは、元flash binaryまたは `0x00145674` を含む連続したSH-2 disassemblyである。入手できれば関数entryからreturnまでを解析し、R0/R1の役割、memory read/write範囲、13-byte recordとの関係を確定する。
+- その後、`0x0042158F` が直接参照されるか、base-relative/indirect pointer経由で参照されるかを調べる。
+
+今回もMU2000側PART+ state調査とGSDの `+0x79` / `+0x00` offset競合は分離する。GSD offset競合の結論は保留のまま。製品ソース・テストコードの変更およびテスト実行は行っていない。
