@@ -4774,6 +4774,7 @@ JavaScriptをそのまま移植せず、Glosaの既存Writerとevent modelに合
 - E2/E1双方でCC#0/CC#32のBank Select pairを検証。
 - C4（F0未満）のST保持とF4（F0以上）のST不使用を分離。
 - TrackEndなしのRCP2/G36 trackで残存Note Offを検証。
+- 1イベントだけのTrackEndなしtrackも空track扱いで落とさないよう、track skip条件を修正してRCP2/G36双方で検証。
 - RCP2/G36双方でKey PressureのkeyShift適用を検証。
 
 ### 62.5 未解決
