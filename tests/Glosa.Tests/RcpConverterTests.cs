@@ -313,7 +313,7 @@ public class RcpConverterTests
         Assert.Equal(
             [(0L, 0xC2, 40, 0), (12L, 0xD2, 0x50, 0), (24L, 0xA2, 60, 0x30),
              (48L, 0xB2, 0, 0), (48L, 0xB2, 32, 3), (48L, 0xC2, 7, 0)],
-            Channel(s).Take(5));
+            Channel(s).Take(6));
     }
 
     [Fact]
@@ -517,7 +517,7 @@ public class RcpConverterTests
     {
         MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
             .Note(60, st: 48, gt: 96)
-            .Note(62, st: 48, gt: 24)));
+            .Note(62, st: 12, gt: 24)));
 
         Assert.Contains((72L, 0, 0x90, 62), NoteOffs(s));
         Assert.Contains((144L, 0, 0x90, 60), NoteOffs(s));
