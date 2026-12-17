@@ -3847,3 +3847,137 @@ upstreamの抽出offset配列とValleyBellの`PART2CHN`は、Part順・GSDブロ
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 52. GSD Part Block全体のフィールド対応表と実装カバレッジ
+
+### 52.1 目的と対象範囲
+
+Section 45～51で個別に調査したGSD Part Blockのフィールドを、Block全体（1個あたり`0x7A` bytes）として統合する。対象は固定upstream commit `e7970973908ae2e49a64754a61fb1c395279f586` の `rcm_ctrl_converter.js` と、固定ValleyBell commit `af54e53696698c2f49f205fc9ed9068f1a82306d` の `rcp2mid.c`。Roland SC-55公式MIDI ImplementationのGS Part Parameter定義と照合する。
+
+GSD全体ではPart Block領域は`0x0036`から始まり、16個の`0x7A` byte Blockが連続する。終端は`0x0036 + 16 * 0x7A = 0x07D6`。この後にDrum Setup領域が続く（Section 31）。
+
+### 52.2 GSD Part Blockの全体フィールドマップ
+
+| GSD offset | 長さ | フィールド／役割 | upstream変換 | 状態・注意点 |
+|---|---:|---|---|---|
+| `+0x00` | 1 | Tone Number: Bank MSB | 先頭nibble列へ2 nibble化 | ValleyBellもBank MSBとしてbyteをコピー。 |
+| `+0x01` | 1 | Tone Number: Program / Tone Number | 先頭nibble列へ2 nibble化 | ValleyBellもtone numberとしてbyteをコピー。 |
+| `+0x02` | 1 | Rx Channel | GS Part ParameterのRx Channel位置へnibble化 | 0..16の意味・Block番号との区別はSection 46。 |
+| `+0x03..+0x0A` | 8 | Receive Switch群の前半 | bit0を抽出し、GS Bulk Dump内のReceive Switch byte 1へbit-pack | 順序はPitch Bend、Channel Pressure、Program Change、Control Change、Poly Pressure、Note Message、RPN、NRPN。 |
+| `+0x0B..+0x12` | 8 | Receive Switch群の後半 | bit0を抽出し、GS Bulk Dump内のReceive Switch byte 2へbit-pack | 順序はModulation、Volume、Panpot、Expression、Hold 1、Portamento、Sostenuto、Soft Pedal。 |
+| `+0x13` | 1 | Mono/Poly Mode | bit0をMode nibbleへ格納 | GS側00=Mono、01=Poly。 |
+| `+0x14` | 1 | Assign Mode | 下位2 bitをMode nibbleへ格納 | GS側00=Single、01=Limited-Multi、02=Full-Multi。 |
+| `+0x15` | 1 | Use For Rhythm Part | 下位2 bitと非ゼロ判定をMode nibbleへ格納 | GS側00=OFF、01=MAP1、02=MAP2。3以上の扱いは未確定。 |
+| `+0x16` | 1 | Pitch Key Shift | 2 nibble化 | SC-55 GS値域0x28..0x58、0x40が中立。 |
+| `+0x17..+0x18` | 2 | Pitch Offset Fine | 各byteの下位nibbleを順に格納 | GS側の2 nibble値を構成。標準MIDI RPN Fine Tuningと同一視しない。 |
+| `+0x19` | 1 | Part Level | 2 nibble化 | GS Part Level。 |
+| `+0x1A` | 1 | Velocity Sense Depth | 2 nibble化 | GS側出力順ではVelocity Sense Offsetより後。 |
+| `+0x1B` | 1 | Velocity Sense Offset | 2 nibble化 | GS側出力順ではVelocity Sense Depthより前。 |
+| `+0x1C` | 1 | Part Panpot | 2 nibble化 | Random表現を含むPan値の解釈に注意。 |
+| `+0x1D` | 1 | Key Range Low | 2 nibble化 | Low > High時の機器挙動は未確認。 |
+| `+0x1E` | 1 | Key Range High | 2 nibble化 |  |
+| `+0x1F` | 1 | CC1 Controller Number | 2 nibble化し、Part Bulk Dump末尾側へ配置 |  |
+| `+0x20` | 1 | CC2 Controller Number | 2 nibble化し、Part Bulk Dump末尾側へ配置 |  |
+| `+0x21` | 1 | Chorus Send Depth | Tone Modify群と連続して2 nibble化 | GS出力順ではReverb Send Depthより先。 |
+| `+0x22` | 1 | Reverb Send Depth | Tone Modify群と連続して2 nibble化 |  |
+| `+0x23..+0x2A` | 8 | Tone Modify 1..8 | 8 byteを順に2 nibble化 | NRPN割当てはSection 49。 |
+| `+0x2B..+0x36` | 12 | Scale Tuning C..B | 12 byteを順に2 nibble化 | 1音ごとのcent値。 |
+| `+0x37..+0x41` | 11 | MOD Destination Controller | 11 byteを12 byteへ拡張してnibble化 | 挿入byteは`0x00`。 |
+| `+0x42..+0x4C` | 11 | BEND Destination Controller | 同上 | 挿入byteは`0x00`。 |
+| `+0x4D..+0x57` | 11 | CAT (Channel Aftertouch) Destination Controller | 同上 | 挿入byteは`0x40`。 |
+| `+0x58..+0x62` | 11 | PAT (Polyphonic Aftertouch) Destination Controller | 同上 | 挿入byteは`0x40`。 |
+| `+0x63..+0x6D` | 11 | CC1 Destination Controller | 同上 | 挿入byteは`0x00`。 |
+| `+0x6E..+0x78` | 11 | CC2 Destination Controller | 同上 | 挿入byteは`0x00`。 |
+| `+0x79` | 1 | Voice / Partial Reserve | Part順をGS順に並べ替え、16 byteをまとめて送信 | Section 51。個別値・合計の妥当性検証は行わない。 |
+
+この表のReceive Switch 16項目のうち、前半8項目は`+0x03..+0x0A`、後半8項目は`+0x0B..+0x12`に保存される。upstreamのGS Bulk Dump出力順は、GSDの連続byte順をそのまま使わず、次のoffset配列でbitを並べ替える。
+
+`[0x0A, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x12, 0x11, 0x10, 0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x09]`
+
+### 52.3 GS Part Bulk Dump内の80-byte共通部と72-byte Destination Controller部
+
+upstreamの`makeSysExsForPatch(bytes,...)`は、GSD Part Blockから合計224 nibblesを構成する。2 nibblesが1 byteなので、GS Bulk Dump上では112 bytesとなる。
+
+| GS Bulk Dump nibble範囲 | 長さ（nibbles） | GSD入力 | 内容 |
+|---|---:|---|---|
+| 0..3 | 4 | `+0x00..+0x01` | Bank MSB / Tone Number |
+| 4..7 | 4 | `+0x03..+0x12` | 16 Receive Switch bit |
+| 8..9 | 2 | `+0x02` | Rx Channel |
+| 10..11 | 2 | `+0x13..+0x15` | Mono/Poly、Assign Mode、Rhythm Part |
+| 12..15 | 4 | `+0x16..+0x18` | Pitch Key Shift / Pitch Offset Fine |
+| 16..27 | 12 | `+0x19, +0x1C, +0x1A, +0x1B, +0x1D, +0x1E` | Level、Pan、Velocity Depth/Offset、Key Range Low/High |
+| 28..47 | 20 | `+0x21..+0x2A` | Chorus/Reverb Send、Tone Modify 1..8 |
+| 48..51 | 4 | 固定値 | Zero（2 bytes） |
+| 52..75 | 24 | `+0x2B..+0x36` | Scale Tuning C..B |
+| 76..79 | 4 | `+0x1F..+0x20` | CC1 / CC2 Controller Number |
+| 80..223 | 144 | `+0x37..+0x78` | 6組のDestination Controller。各11-byte入力を12-byte出力へ拡張 |
+
+先頭80 nibbles（40 bytes）はPart共通Parameterに相当し、残り144 nibbles（72 bytes）はDestination Controller領域に相当する。upstreamは224 nibblesを128 nibblesずつ2 packetに分割し、各PartのGS Patch Parameter Bulk Dumpへ送る。2 packet目はmiddle addressを1増やす。
+
+各GSD Part Block index `i` の出力先GS Block番号は、`[1,2,3,4,5,6,7,8,9,0,10,11,12,13,14,15][i]`。従ってGSD Block 0はGS Part 1/Block 1へ、GSD Block 9はGS Part 10/Block 0へ対応する。これはVoice Reserve配列のように入力データ自体を並べ替えるのではなく、Patch Parameterの出力アドレスにGS Block番号を使う方式である。
+
+### 52.4 upstreamとValleyBellの実装照合
+
+固定upstreamと固定ValleyBell sourceを比較した結果、Part Blockの主要変換は同じ構造である。
+
+- `+0x00` Bank MSB、`+0x01` Tone Number、`+0x02` Rx Channelを同じGS Bulk Dump位置へ配置する。
+- Receive Switchは同じ16 offset群を2 byteへbit-packする。ValleyBellは`+0x03..+0x0A`を最初のbyte、`+0x0B..+0x12`を次のbyteへまとめる。
+- `+0x13..+0x15`のMode bit構成は同じ。
+- `+0x16..+0x1E`のKey Shift、Fine Offset、Level、Pan、Velocity、Key Rangeの配置と並びは同じ。
+- `+0x21..+0x2A`を出力し、CC1/CC2（`+0x1F..+0x20`）をBulk Dump内の後方位置へ移す。
+- `+0x2B..+0x36` Scale Tuningを同じ順に配置する。
+- 6組のDestination Controllerを各11-byte入力から12-byte出力へ拡張し、CAT/PATの補完byteを`0x40`、その他を`0x00`とする。
+- 最終的に112-byteのPart Bulk Dumpデータをnibble化し、2 packetに分ける。
+
+ValleyBell側の`GsdPartParam2BulkDump()`は112-byte相当の`partMem[0x70]`を作り、`Bytes2NibblesHL(0x70,...)`でnibble列にする。upstream側は同じフィールド順を224 nibbleとして直接構築する。実装形式は異なるが、各入力fieldの配置・bit抽出・補完byte・総データ長は一致する。
+
+### 52.5 GSD Part Blockのカバレッジと未解決領域
+
+| 範囲 | Section | 調査状態 |
+|---|---:|---|
+| `+0x00..+0x02` | 43、46、52 | Tone Number、Rx Channelを確認済み。 |
+| `+0x03..+0x12` | 27、52 | Receive Switch 16項目とupstream/ValleyBellのbit-pack順を確認済み。 |
+| `+0x13..+0x15` | 45、47、52 | Mono/Poly、Assign Mode、Use For Rhythm Partを公式GS Parameterと照合済み。 |
+| `+0x16..+0x1E` | 48、52 | Key Shift、Fine Offset、Level、Pan、Velocity、Key Rangeを照合済み。 |
+| `+0x1F..+0x36` | 49、52 | CC1/CC2、Effect Send、Tone Modify、Scale Tuningを照合済み。 |
+| `+0x37..+0x78` | 50、52 | 6組のDestination Controllerと補完byteを照合済み。 |
+| `+0x79` | 51、52 | Voice Reserveを照合済み。 |
+
+このカバレッジ表は、upstreamとValleyBellが変換に参照するPart Block内の全byte範囲を網羅する。今回のコード確認では、`+0x00..+0x79`に変換対象として未調査の穴は見つからなかった。ただし「全byteが正式仕様上定義済み」という意味ではない。特にCAT/PATの補完byte、範囲外値、Panpot Random表現、Key Range Low/Highの逆転、Receive SwitchのGSD一次仕様書上のfield定義は、引き続き一次資料による確定が必要。
+
+また、Part Block外の未解決領域は残る。Drum Setupの物理83 record目（note 109）とupstreamが変換する82 recordとの差、Drum Setup stride内gap、`0x0A6E` Master Tune領域、GSD一次仕様書および実ユーザーGSDの不足は、Part Blockの全体表だけでは解消しない。
+
+### 52.6 Glosaとの同期レビュー上の位置づけ
+
+Section 27で確認した通り、今回のGlosa RCP/G36変換経路には、RCP Headerが参照する外部GSD/GSD2を読み込んでGS初期化SysExへ展開する処理が見当たらない。従って、このPart Blockの112-byte Patch Parameter Bulk Dump変換を、Glosaの既存RCP/G36変換処理とfield単位で直接比較できる同等機能は、現時点で確認できていない。
+
+これは、GlosaのRCP/G36イベント変換における通常のPart設定やイベント出力が存在しないという意味ではない。比較対象は、外部GSD/GSD2 sidecarから68 SysExを生成するupstream control-file conversion経路に限定する。今後の同期判断では、まず「Glosaに同等のsidecar機能がないこと」を機能差として記録し、個々のGSD field変換を既存Glosa実装の単純な値差として扱わない。
+
+### 52.7 確認済み事項・未解決事項
+
+- **確認済み:** GSD Part Blockは`0x7A` bytes、16個で`0x0036..0x07D5`を占め、終端は`0x07D6`。
+- **確認済み:** upstreamは`+0x00..+0x79`の全範囲をPatch ParameterまたはVoice Reserve変換で参照する。未参照byte gapはPart Block内には見つからない。
+- **確認済み:** Part Patch Parameterは224 nibbles（112 bytes）で、2 packetに分割される。
+- **確認済み:** upstreamとValleyBellは主要field配置、Receive Switch bit順、Destination Controller補完値、Part出力先Block対応で一致する。
+- **確認済み:** Part Blockの全field群はSections 43、45～51で個別調査済みであり、本節で全体表へ統合した。
+- **未解決:** GSDの正式な一次byte-level specification。RolandのGS Parameter仕様は音源側の受信先を定義するもので、GSD保存ファイルのfield layoutそのものを規定しない。
+- **未解決:** CAT/PAT Destination Controllerに`0x40`を補完する歴史的・形式的理由。ValleyBellにはRecomposer 3.0 PC-98で確認したとのコメントがあるが、根拠となるfixtureや記録は未取得。
+- **未解決:** Receive Switch 16項目のGSD一次仕様書での正式なoffset・値域、範囲外byteの扱い。
+- **未解決:** 実ユーザーGSDにおける各fieldの実値分布と、実機での範囲外値受信挙動。
+- **未解決:** Drum Setup末尾record、stride gap、追加Master Tune領域の意味（Part Block外）。
+- **未実施:** GlosaにGSD/GSD2 sidecar機能を実装する作業、製品ソース・テスト変更、テスト実行。今回も研究Markdown以外は変更していない。
+
+### 52.8 参照資料
+
+- Roland SC-55 Owner's Manual, MIDI Implementation / Patch Parameters: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-55 Owner's Manual, Partial Reserve and Part Parameter descriptions: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+- Prior detailed investigations: Sections 43、45、46、47、48、49、50、51 of this document.
+
+### 52.9 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
