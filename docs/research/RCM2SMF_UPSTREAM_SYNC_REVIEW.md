@@ -4229,3 +4229,44 @@ Roland公式SC-55 MIDI ImplementationはDrum Setup Parameterのnote numberを`00
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 55. Voice Reserve の追加実装を調査：独立した裏付けかを評価
+
+### 55.1 追加で確認した実装
+
+Section 54 の Voice Reserve 不一致について、GitHub 上で追加実装を検索し、固定 commit のコードを確認した。
+
+| 実装 | 固定 commit / ファイル | 読み出し |
+|---|---|---|
+| QB64-Phoenix-Edition | [3949bdf](https://github.com/QB64-Phoenix-Edition/QB64pe/blob/3949bdf5b9cadf7ffff4d44949a5fe3012fc1e99/internal/c/parts/audio/extras/libmidi/Recomposer/GDSFile.cpp) | `partParams[Part2Channel[i] * 0x7A + 0x79]` |
+| stuerp/libmidi | [de7cc57](https://github.com/stuerp/libmidi/blob/de7cc57fee8b572d83f3d8a456240c4814c76e7a/src/RCP/GSDFile.cpp) | `partParams[Part2Channel[i] * 0x7A + 0x79]` |
+| rcp2mid-web-public | [f46758e](https://github.com/ruliciamisaki/rcp2mid-web-public/blob/f46758ebcb2c1767a2a71b637b068d7980b2ab3a/js/rcp2mid.js) | `gsd.partParams[PART2CHN[ch] * 0x7A + 0x79]` |
+| ValleyBell | [af54e53](https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c) | `partParams[PART2CHN[curChn] * 0x7A + 0x79]` |
+
+各実装は同じ Part2Channel 配列（`[9,0,1,2,3,4,5,6,7,8,10,11,12,13,14,15]`）と、Part block 内の `+0x79` を使う。QB64-Phoenix-Edition と stuerp/libmidi は同じ変換コード構造・コメントを持ち、rcp2mid-web-public も ValleyBell と同じ配列・式を使っている。
+
+### 55.2 証拠としての評価
+
+- **確認済み:** ValleyBell以外の複数リポジトリでも、Part2Channel による並べ替えと `+0x79` 読み出しが採用されている。
+- **確認済み:** これらの実装は同じ式・配列を共有しているため、独立にGSD実データを解析した複数の証拠とは数えられない。
+- **暫定評価:** 実装の普及・派生状況を示す資料にはなるが、JMPlayerの `+0x00` と index 0/10 swap の方式を否定する独立証拠にはならない。由来・コード共有関係が完全に追跡できていないため、直接の派生関係も断定しない。
+- **確認済み:** JMPlayer固定 commit のコードは `0x0035 + i * 0x7A` の `+0x00` を読み、index 0 と10をswapする。JMPlayer文書は2曲の参照MIDとの照合結果として説明している。
+- **未確認:** JMPlayerの参照GSD/MID fixtureは当該固定 commit のリポジトリ内で確認できず、今回同じ比較を再実行できていない。
+
+### 55.3 現時点の結論と次の検証
+
+Voice Reserve の正誤は引き続き保留する。現時点の証拠は「ValleyBell系の実装群が同じ方式を採用する」ことと「JMPlayerが異なる方式を2曲の参照MIDに照合したと報告する」ことの対立であり、実装数の多数決では解決できない。
+
+次に必要なのは、同一の真正GSDと同じ曲の参照MIDを用い、次の候補を実際の SysEx byte 列と照合すること。
+
+1. ValleyBell系：Part2Channel の順序で各Partの `+0x79` を読む。
+2. JMPlayer系：各blockの `+0x00` を読み、index 0/10 をswapする。
+
+比較対象のGSD/MIDの同一性・出所を記録し、各候補が生成する `40 01 10` の16 byte dataを参照MIDと照合する。別曲・別GSDの結果を混ぜない。
+
+### 55.4 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行・実GSD比較なし。
