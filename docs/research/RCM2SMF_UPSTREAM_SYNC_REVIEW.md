@@ -4463,3 +4463,65 @@ Track 0の相対offset `0x7C` にTrack Exclusive event `98 00 00 00` があり�
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
 - GSD offset競合の結論は変更せず、保留を維持。
+
+
+## 58. R36サンプル対応GSDの所在とRecomposer 98 PART保存形式を追加調査（2026-12-17）
+
+### 58.1 R36サンプルと同名のGSD/G36有無
+
+`pikachu364/S-MU2000-private-data` のGit treeを、`main` と `analysis/recomposer95-disasm` の両branchでrecursive取得して確認した。
+
+- どちらのbranchにも `.GSD` 拡張子のファイルは見つからなかった。
+- `RUSTY_GS`、`MIND55`、`BLUEOP88` と同名のGSD/G36も見つからなかった。
+- GitHub code searchでも上記3名称、`Voice Reserve`、`VOICE RESEVE`、`Part Reserve` に該当するファイル検索結果は得られなかった。ただし、code searchの未ヒットはリポジトリ内の全バイナリ内容に対する不存在証明ではない。
+
+確認できたG36は以下のとおり。
+
+| 場所 | ファイル |
+|---|---|
+| `G36_DATA` | `85SO018A/85SO018A.G36` |
+| `G36_DATA` | `EVA3_22D/EVA3_22D.G36` |
+| `G36_DATA` | `SAKURA/SAKURA.G36` |
+| `G36_DATA` | `TAKARAJI/TAKARAJI.G36` |
+| `レコンポーザ98 Ver.3.0` | `CM9708-1.G36` |
+| `レコンポーザ98 Ver.3.0` | `CM9708-2.G36` |
+| `レコンポーザ98 Ver.3.0` | `MY_FAVOR.G36` |
+| `レコンポーザ98 Ver.3.0` | `NIGHT.G36` |
+
+これらはR36サンプル3曲とbasenameが一致しない。曲内容・由来を照合していないため、別曲と断定するのではなく、現段階では対応関係未確認とする。
+
+### 58.2 Recomposer 98のPART保存形式はRCP/R36/G36とは別系統
+
+同branchの解析資料 `報告書/Yamaha_D1_D2_Recomposer98_V3/00_最初に読む.md` と `ログ/Yamaha_D1_D2_GS_SAVE_PART_5C31_writer接続確認_2026-12-12.md` を確認した。
+
+解析資料が示す内容:
+
+- GS版のSAVE(PART) entryは `5C31h`。writer候補 `20B4:4904h`（load-relative `25444h`）へ接続する。
+- writerの通常書込み経路は、ASCII `R30PR` を含む8-byte headerとpayloadをDOS file writeする。
+- SAVE(PART)のsuffix candidateは `.GRT`。LOAD(PART)は `.GRT` に加えて `.PRT` も検索する構造が解析されている。
+- 解析資料自身が、通常のRCP/R36/G36 song containerとは異なるPART/PRT系file候補と評価している。
+- payload schemaおよびpayload内の正確なbyte mappingは未確定。filename builderのruntime到達性などにも留保がある。
+
+一方、今回recursive treeで `.GRT`、`.PRT`、`.R30PR`、`.GSD` のファイル名を検索したが、該当ファイルは見つからなかった。
+
+したがって、Recomposer 98のPART保存形式は、Voice Reserveの保存先を探すうえで調査価値のある別候補だが、現時点で実payloadもVoice Reserve fieldも確認できていない。R30PRというmagicだけからGSDやVoice Reserveデータと同一視しない。
+
+### 58.3 現時点の結論と次の調査
+
+**確認済み**
+- 今回確認した2 branchのtreeにはGSDファイルがない。
+- R36の3サンプルと同名のGSD/G36は見つからない。
+- Recomposer 98のPART保存経路にはR30PR headerとpayload writeがあり、suffix候補はGRT。これは通常のRCP/R36/G36とは別系統の保存形式候補である。
+- PART payloadのschemaは解析資料上も未確定で、実ファイルも今回のtree内では確認できなかった。
+
+**未解決**
+- RUSTY_GS / MIND55 / BLUEOP88と同じ曲のGSD/G36、または同じ曲に対応するRecomposer PART保存ファイルの所在。
+- R30PR payloadにPart Reserve/Voice Reserveの16値が含まれるか。
+- 既知のR36 Part Reserve値とGSD offset候補を同一曲で照合できるか。
+
+**次の優先調査**
+1. 実際の `.GRT` / `.PRT` / R30PRファイルの所在を探す。入手できた場合はheaderとpayloadを分離し、既知の16-byte Part Reserve値との一致を調べる。
+2. 8個のG36候補は、ヘッダー情報・曲名・track構成などを確認し、R36サンプルとの同一曲性を判断できる証拠がある場合だけ対応候補にする。
+3. RAM dumpは、対象領域と保存形式の関係を特定してから検索する。無差別な文字列一致をVoice Reserveの証拠にしない。
+
+GSDの `+0x79` とJMPlayerの `+0x00` の競合は引き続き保留する。製品コード・テストコードの変更およびテスト実行は行っていない。
