@@ -4270,3 +4270,68 @@ Voice Reserve の正誤は引き続き保留する。現時点の証拠は「Val
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行・実GSD比較なし。
+
+
+## 56. Voice Reserve照合fixtureの所在調査とMDPlayer実装の追加確認
+
+### 56.1 JMPlayer文書が挙げる参照データ名
+
+JMPlayer固定commit `da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b` の `rcpfilehandler.cpp` と `docs/formats/en/rcp.md` を再確認した。
+
+- JMPlayerはVoice Reserveのoffset/orderを、`BAMBOO.RCP` と `3DAYS.RCP` に対応する参照MIDの16 part分のSysExと照合したと説明する。
+- 文書は `3DAYS.GSD` のblock 1と9が互いのMIDI channelを設定する例を挙げる。
+- Voice Reserveについては、両曲で候補offset・順序を試し、`+0x00` とindex 0/10 swapだけが一致したと主張する。
+- `rcp_compare.py` は入力RCPの隣に同名の `.MID` がある前提で比較する説明になっている。
+
+**確認済み:** JMPlayerが照合対象として説明する曲名は `BAMBOO` と `3DAYS`。  
+**未確認:** 今回のGitHubコード検索では、該当する `.GSD` / `.RCP` / 参照 `.MID` の実ファイルを発見できなかった。検索結果に出ないことは、リポジトリや配布物に存在しない証明ではない。
+
+### 56.2 MDPlayerのVoice Reserve実装
+
+MDPlayer固定commit `4ba7a195a784dd6e96a404f32bfc8809e7ddfdad` の `MDPlayer/MDPlayerx64/Driver/RCP/RCS.cs` を確認した。
+
+同ファイルは `40 01 10` の16-byte dataを、GSD bufferの次の絶対offsetから直接構築している。
+
+```
+[0x04F9, 0x00AF, 0x0129, 0x01A3,
+ 0x021D, 0x0297, 0x0311, 0x038B,
+ 0x0405, 0x047F, 0x0573, 0x05ED,
+ 0x0667, 0x06E1, 0x075B, 0x07D5]
+```
+
+これはSection 51/54で記録したValleyBell方式の絶対offset列と完全一致する。コメントもGS channel順（10, 1..9, 11..16）を示す。
+
+**証拠評価:** MDPlayerはJMPlayerとは別の公開実装で、Voice Reserveの読み出し結果はValleyBell方式と一致する。ただし、このコードが実GSD/参照MIDを独立に解析して導かれたか、ValleyBell等を参照したかは今回確認できていない。従って独立した実データ検証とは数えず、「同じoffset列を採用する追加実装」として扱う。
+
+### 56.3 fixture探索の現状
+
+GitHubコード検索で `BAMBOO.RCP`、`BAMBOO.GSD`、`3DAYS.RCP`、`3DAYS.GSD`、`BAMBOO.MID`、`3DAYS.MID` を検索した。
+
+- JMPlayerのソース・文書には曲名への言及がある。
+- `BAMBOO.MID` はJMPlayerのコメント中に現れるが、検索で実データファイルは確認できなかった。
+- `3DAYS.MID` の検索結果には無関係な同名ファイルも含まれ、JMPlayerが照合した参照データと同一である根拠はない。
+- 対象ファイルのハッシュ、配布元、同一曲のRCP/GSD/MID三点セットは未取得。
+
+したがって、現時点ではVoice Reserveの2方式を同一fixtureで比較できない。ファイル名だけで同一性を判断しない。
+
+### 56.4 現時点の結論と次の手順
+
+- **確認済み:** MDPlayerの絶対offset列はValleyBell方式と一致する。
+- **確認済み:** JMPlayerは `BAMBOO` / `3DAYS` の参照MIDとの照合を根拠として別方式を主張する。
+- **未確認:** MDPlayerの独立検証の有無、およびJMPlayerが使った参照fixtureの所在・出所。
+- **未解決:** Voice Reserveの正しいoffset/order。実データで照合するまで保留する。
+
+次は、JMPlayerが使用した `BAMBOO` または `3DAYS` の真正なRCP/GSD/参照MIDを入手し、ファイルの出所とSHA-256を記録したうえで、両方式が生成する `40 01 10` の16-byte dataを比較する。fixtureが見つからない場合は、別の出所が明確なRCP/GSD/MID一式を探す。
+
+### 56.5 参照資料
+
+- JMPlayer pinned implementation: https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/rcpfilehandler.cpp
+- JMPlayer pinned format notes: https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/docs/formats/en/rcp.md
+- JMPlayer comparison script: https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/tests/rcp_compare.py
+- MDPlayer pinned implementation: https://github.com/kuma4649/MDPlayer/blob/4ba7a195a784dd6e96a404f32bfc8809e7ddfdad/MDPlayer/MDPlayerx64/Driver/RCP/RCS.cs
+
+### 56.6 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行・実GSD比較なし。
