@@ -3415,3 +3415,113 @@ upstreamの2 nibbleを上位・下位の順に結合すると、次のbyteにな
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 48. GSD Part BlockのPitch・Level・Pan・Velocity・Key Range属性
+
+### 48.1 Roland公式GS Part Parameterとの対応
+
+Roland公式SC-55 Owner's ManualのPart Parameter表は、GSD Part Blockの次のフィールドと対応するGSパラメータを定義している。
+
+| GSD offset | GS Address | Parameter | 公式仕様 |
+|---:|---|---|---|
+| `+0x16` | `40 1n 16` | PITCH KEY SHIFT | `0x28..0x58`、-24..+24 semitones、`0x40`=0 |
+| `+0x17` / `+0x18` | `40 1n 17` / `18#` | PITCH OFFSET FINE | 2-byte parameter、-12.0..+12.0 Hz、default `08 00`。nibblized data |
+| `+0x19` | `40 1n 19` | PART LEVEL | `0x00..0x7F`、0..127、CC#7相当 |
+| `+0x1A` | `40 1n 1A` | VELOCITY SENSE DEPTH | `0x00..0x7F`、0..127 |
+| `+0x1B` | `40 1n 1B` | VELOCITY SENSE OFFSET | `0x00..0x7F`、0..127 |
+| `+0x1C` | `40 1n 1C` | PART PANPOT | `0x00..0x7F`。Random / -63 Left..+63 Right、`0x40`=Center |
+| `+0x1D` | `40 1n 1D` | KEY RANGE LOW | `0x00..0x7F`、C-1..G9 |
+| `+0x1E` | `40 1n 1E` | KEY RANGE HIGH | `0x00..0x7F`、C-1..G9 |
+
+- `n` はGS Block番号で、Part 10のみBlock 0となる（Section 46）。
+- SC-55の公式表ではPitch Key Shiftの中立値は`0x40`、Part Levelの初期値は`0x40`、Panpotの中央値も`0x40`。
+- Pitch Offset Fineは通常のRPN Fine Tuningとは異なり、Hz単位の固定周波数オフセットである。Rolandは同一音程を複数Partで鳴らした際のCeleste効果の例を説明している。
+- Key RangeはPartが発音するノート番号の下限・上限で、ノート番号0..127をC-1..G9に対応させる。
+
+### 48.2 upstreamの変換
+
+upstream pinned `rcm_ctrl_converter.js` の `makeSysExsForPatch()` は、次の順でnibble列へ変換する。
+
+```js
+nibbles.push(
+  ...nibblize(bytes[0x16]),
+  bytes[0x17] & 0x0f,
+  bytes[0x18] & 0x0f
+);
+
+// Part Level, Part Panpot, Velocity Sense Depth,
+// Velocity Sense Offset, Key Range Low, Key Range High
+nibbles.push(
+  ...nibblize(bytes[0x19]),
+  ...nibblize(bytes[0x1c]),
+  ...nibblize(bytes[0x1a]),
+  ...nibblize(bytes[0x1b]),
+  ...nibblize(bytes[0x1d]),
+  ...nibblize(bytes[0x1e])
+);
+```
+
+- `+0x16` は1 byteを上位・下位nibbleへ分ける。
+- `+0x17` と `+0x18` は、それぞれの下位4 bitを順番にnibble列へ置く。上位4 bitは使わない。
+- `+0x19`、`+0x1C`、`+0x1A`、`+0x1B`、`+0x1D`、`+0x1E` は各1 byteを上位・下位nibbleへ分ける。
+- 出力順はGS Part Parameterの並びに合わせてLevel→Panpot→Velocity Depth→Velocity Offset→Key Range Low→Key Range Highとなる。GSDファイル内のoffset順とは異なる部分がある。
+- nibble列は後段でGS Bulk Dumpの2 packetに分割される。
+
+### 48.3 ValleyBell実装とのbyte単位の照合
+
+ValleyBell/MidiConverters pinned `rcp2mid.c` の `GsdPartParam2BulkDump()` は、対応するGSデータbyteを次のように構成する。
+
+```c
+partMem[0x06] = partData[0x16];  // Pitch Key Shift
+partMem[0x07] = ((partData[0x17] & 0x0F) << 4) |
+                ((partData[0x18] & 0x0F) << 0); // Pitch Offset Fine
+partMem[0x08] = partData[0x19];  // Part Level
+partMem[0x09] = partData[0x1C];  // Part Panpot
+partMem[0x0A] = partData[0x1B];  // Velocity Sense Offset
+partMem[0x0B] = partData[0x1A];  // Velocity Sense Depth
+partMem[0x0C] = partData[0x1D];  // Key Range Low
+partMem[0x0D] = partData[0x1E];  // Key Range High
+```
+
+比較結果：
+
+- `+0x16`：upstreamのnibblizeとValleyBellの直接コピー後のnibble化は同じbyteを生成する。
+- `+0x17/+0x18`：upstreamの2 nibble `(+0x17 & 0x0F), (+0x18 & 0x0F)` を結合すると、ValleyBellの `((+0x17 & 0x0F)<<4) | (+0x18 & 0x0F)` と一致する。
+- `+0x19`、`+0x1A`、`+0x1B`、`+0x1C`、`+0x1D`、`+0x1E`：各byteをそのままGSデータへ渡す点で一致する。upstreamはnibble化し、ValleyBellはbyte列を作ってから全体をnibble化する。
+- LevelとPanpotの出力順、Velocity Sense OffsetとDepthの出力順はGSD offset順とは異なるが、両実装は同じGSパラメータ順に並べ替えている。
+
+### 48.4 値域・表現上の注意
+
+- `+0x16` のGS値は`0x28..0x58`で、`0x40`が0 semitone。GSD値をGSへ渡す際に加減算している処理は、upstream/ValleyBellの該当変換箇所にはない。
+- `+0x17/+0x18` はGS側でnibblized dataと明記された2-byteパラメータに対応する。コード上は各入力byteの下位4 bitだけを使い、1 byte分の2 nibbleを作る。ここでのGSD 2 fieldの生値がGS側の表示値やHzへどう対応するかは、単純な符号付き整数として扱わず、nibble表現として区別する。
+- `+0x19)、`+0x1A)、`+0x1B)、`+0x1C)、`+0x1D)、`+0x1E` は、コード上は入力byteをそのまま出力データへ使う。GS公式仕様の通常値域は7-bit（00..7F）。
+- 対象コードはこれらの値に対して7-bit範囲の明示的な検証を行わない。入力が`0x80`以上の場合、upstreamのnibblizeは8-bit値を2 nibbleへ分解するため、GS側の通常値域外入力を正常値として保証するものではない。
+- PanpotのRandom表現について、公式表はRandomと通常のLeft..Right範囲を区別する。単純に全値を左右の線形panとして解釈しない。
+- Key Range LowがHighを超える場合のGS音源の挙動は、今回参照したパラメータ表と変換コードだけでは確定しない。
+
+### 48.5 確認済み事項・未解決事項
+
+- **確認済み:** Roland公式SC-55 Owner's Manualは`+0x16`相当をPitch Key Shift、`+0x17`相当を2-byte nibblized Pitch Offset Fineとして定義する。
+- **確認済み:** 同マニュアルはPart Level、Velocity Sense Depth/Offset、Part Panpot、Key Range Low/HighのGSアドレス・値域を定義する。
+- **確認済み:** upstreamは各GSDフィールドをGSパラメータ順にnibble化し、Pitch Offset Fineは2つの下位nibbleを使う。
+- **確認済み:** ValleyBellのbyte構築式は、upstreamのnibble列を結合した値と一致する。
+- **確認済み:** upstreamとValleyBellは、Level/Panpot/Velocity/Key Rangeの並び替えを同じGSパラメータ順で行う。
+- **未解決:** GSDの正式仕様書で、`+0x17/+0x18` の個々のnibbleの意味と、GSD編集画面での値表現を直接確認できる資料。
+- **未解決:** GSD実データにおけるPanpot Random値の格納形式。公式GS側のRandom表記とGSD入力byteの具体的な対応を示す実例が必要。
+- **未解決:** 値域外のPart Level/Panpot/Velocity/Key Rangeや、Low > Highの入力をRecomposer本体・実機がどう扱うか。
+- **未解決:** これらの値がGlosa側でどのように保持・出力されるかの完全な比較。今回のSectionは上流とValleyBellのGSD→GS変換の一致確認が中心で、Glosa製品コードの変更・実行比較は行っていない。
+
+### 48.6 参照資料
+
+- Roland SC-55 Owner's Manual, MIDI Implementation, Patch Parameters: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-55MKII Owner's Manual, Part Parameters `40 1x 16`～`40 1x 1E`: https://cdn.roland.com/assets/media/pdf/SC-55MKII_OM.pdf
+- Roland SC-88ST Owner's Manual, Pitch Offset Fine and Part Parameter table: https://cdn.roland.com/assets/media/pdf/SC-88ST_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell/MidiConverters pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+
+### 48.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
