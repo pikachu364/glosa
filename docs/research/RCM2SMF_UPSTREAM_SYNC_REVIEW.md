@@ -3981,3 +3981,117 @@ Section 27で確認した通り、今回のGlosa RCP/G36変換経路には、RCP
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 53. GSD Receive Switch 16項目の対応順にupstreamとValleyBellの差を確認
+
+### 53.1 公式SC-55側の16項目
+
+Roland SC-55公式Owner's ManualのGS Patch Parameter表では、Part Block番号`n`に対するReceive Switchが次のアドレスに定義される。
+
+| GS address | Receive Switch | 公式値域 |
+|---|---|---|
+| `40 1n 03` | Rx. Pitch Bend | `00..01` |
+| `40 1n 04` | Rx. Channel Pressure (CAf) | `00..01` |
+| `40 1n 05` | Rx. Program Change | `00..01` |
+| `40 1n 06` | Rx. Control Change | `00..01` |
+| `40 1n 07` | Rx. Poly Pressure (PAf) | `00..01` |
+| `40 1n 08` | Rx. Note Message | `00..01` |
+| `40 1n 09` | Rx. RPN | `00..01` |
+| `40 1n 0A` | Rx. NRPN | `00..01` |
+| `40 1n 0B` | Rx. Modulation | `00..01` |
+| `40 1n 0C` | Rx. Volume | `00..01` |
+| `40 1n 0D` | Rx. Panpot | `00..01` |
+| `40 1n 0E` | Rx. Expression | `00..01` |
+| `40 1n 0F` | Rx. Hold 1 | `00..01` |
+| `40 1n 10` | Rx. Portamento | `00..01` |
+| `40 1n 11` | Rx. Sostenuto | `00..01` |
+| `40 1n 12` | Rx. Soft | `00..01` |
+
+公式表の注記では、`n`はMIDI channel numberではなくGS Block number（0..F）である。Part 10はBlock 0、Part 1..9はBlock 1..9、Part 11..16はBlock A..F。これはSection 46、52のPart/Block対応と一致する。
+
+### 53.2 upstreamのGSD offset順
+
+固定upstreamの`makeSysExsForPatch()`は次の配列を使用する。
+
+`[0x0A, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x12, 0x11, 0x10, 0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x09]`
+
+各offsetのbit0を抽出し、GSアドレス`0x03`から`0x12`の順に配置する。従ってupstreamが想定するGSD offset→GS Parameterの対応は以下。
+
+| GS address | GS Receive Switch | upstream GSD offset |
+|---|---|---|
+| `03` | Pitch Bend | `+0x0A` |
+| `04` | Channel Pressure | `+0x03` |
+| `05` | Program Change | `+0x04` |
+| `06` | Control Change | `+0x05` |
+| `07` | Poly Pressure | `+0x06` |
+| `08` | Note Message | `+0x07` |
+| `09` | RPN | `+0x08` |
+| `0A` | NRPN | `+0x12` |
+| `0B` | Modulation | `+0x11` |
+| `0C` | Volume | `+0x10` |
+| `0D` | Panpot | `+0x0F` |
+| `0E` | Expression | `+0x0E` |
+| `0F` | Hold 1 | `+0x0D` |
+| `10` | Portamento | `+0x0C` |
+| `11` | Sostenuto | `+0x0B` |
+| `12` | Soft | `+0x09` |
+
+### 53.3 ValleyBellのGSD offset順
+
+固定ValleyBellの`GsdPartParam2BulkDump()`は、最初のReceive Switch byteを`partData[0x03]..partData[0x0A]`、次のbyteを`partData[0x0B]..partData[0x12]`の順で作る。各source byteのbit0を、出力byteのbit7からbit0へ順に格納する。
+
+従ってValleyBellの対応は次の通り。
+
+| GS address | GS Receive Switch | ValleyBell GSD offset |
+|---|---|---|
+| `03` | Pitch Bend | `+0x03` |
+| `04` | Channel Pressure | `+0x04` |
+| `05` | Program Change | `+0x05` |
+| `06` | Control Change | `+0x06` |
+| `07` | Poly Pressure | `+0x07` |
+| `08` | Note Message | `+0x08` |
+| `09` | RPN | `+0x09` |
+| `0A` | NRPN | `+0x0A` |
+| `0B` | Modulation | `+0x0B` |
+| `0C` | Volume | `+0x0C` |
+| `0D` | Panpot | `+0x0D` |
+| `0E` | Expression | `+0x0E` |
+| `0F` | Hold 1 | `+0x0F` |
+| `10` | Portamento | `+0x10` |
+| `11` | Sostenuto | `+0x11` |
+| `12` | Soft | `+0x12` |
+
+### 53.4 差分の性質
+
+- **確認済み:** upstreamは非連続・並べ替え済みのGSD offset配列を使う。
+- **確認済み:** ValleyBellは`+0x03..+0x12`を連続順にGS Receive Switchの`0x03..0x12`へ割り当てる。
+- **確認済み:** 両者のbit packing自体は、各flagのbit0をGS出力byteのbit7からbit0へ配置する点で共通する。相違はsource offsetの選択・並び順。
+- **確認済み:** Section 52.4の「Receive Switch bit順も一致する」という記述は誤り。Section 52.4および52.5の該当記述を本Section 53の差分表で訂正する。Section 52.4のValleyBellに関する「前半8項目／後半8項目をまとめる」という説明は、ValleyBellコードの処理を述べたものであり、upstreamと同じ意味順であることを示さない。
+- **推測に留まる:** upstream配列はGSD内部の格納順がGSの受信スイッチ順と異なることを意図している可能性がある。ただし、GSDの一次byte-level仕様書または実ファイルを照合していないため、その配列が正しい保存形式対応かは未確定。
+- **推測に留まる:** ValleyBellはRecomposer 3.0 PC-98での検証コメントを他のDestination Controller補完値に残しているが、Receive Switchの連続offset対応自体に同様の検証記録は今回確認できていない。従ってコメントをこの差の正しさの証明に転用しない。
+
+### 53.5 影響と未解決事項
+
+同一のGSD Part Blockを両実装へ入力すると、Receive Switchの各bitが異なるGS Patch Parameterへ送られる可能性がある。たとえばGSD `+0x0A`だけがONの場合、upstreamはPitch Bend受信をONにする一方、ValleyBellはGS address `0x0A`（NRPN）へそのbitを置く。逆にGSD `+0x03`だけがONの場合、upstreamはChannel Pressure、ValleyBellはPitch Bendへ割り当てる。
+
+この差を解消するために必要な証拠は次の通り。
+
+1. Recomposerが生成した真正GSDで、`+0x03..+0x12`の各flagとRecomposer UI上のReceive Switch設定を対応づける。
+2. 既知の設定値を持つGSDをRecomposerまたはSC-55へ読み込ませ、該当GS Patch Parameterの読み戻し／受信動作と照合する。
+3. GSD形式の一次仕様書または信頼できる独立実装でoffset順を確認する。
+
+現時点では、upstreamとValleyBellのどちらが正しいかを断定しない。合成TEST.GSD（Section 44）はテスト用生成データであり、実ユーザー設定の分布・意味を裏付ける資料として扱わない。Glosaに同等のGSD sidecar変換機能が確認できていない点はSection 52.6の通りであり、今回の差を既存Glosaの単純な実装バグとは分類しない。
+
+### 53.6 参照資料
+
+- Roland SC-55 Owner's Manual, MIDI Implementation, Patch Parameters, printed pages 78–79 (GS Block mapping and Receive Switch addresses `40 1n 03..12`): https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+- Official manual web extraction: `turn476877view0`, lines 3963–3968 and 4006–4024.
+
+### 53.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
