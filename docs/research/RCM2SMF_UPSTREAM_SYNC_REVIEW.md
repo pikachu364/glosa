@@ -4586,3 +4586,97 @@ READMEとmanifestに記載された6ファイルを取得し、base64内容をbi
 - コードの新規作成・修正を含むコミットでは `[skip ci]` を付けず、CIを通常実行する。
 
 GSDの `+0x79` とJMPlayerの `+0x00` の競合は引き続き保留する。今回も製品ソース・テストコードの変更およびテスト実行は行っていない。
+
+
+## 60. PART+連動byteとSH-2側の近傍参照を照合（2026-12-17）
+
+### 60.1 script2.txt内の直接参照検索
+
+対象:
+- `S-MU2000-private-data/ram-dumps/script2.txt`
+- blob SHA: `1f937cf8e386fbfe561a69f88a528575ccdf3cee`
+
+ファイル全体1149行を `004215[0-9A-F]{2}` で検索した結果、次のliteral address参照があった。
+
+| SH-2 code address | literal RAM address | 命令の用途 |
+|---|---|---|
+| `0x10AC2E` | `0x004215E4` | R14にbase addressをロード |
+| `0x1115DE` | `0x00421561` | R3にaddressをロードし、byte値を読む |
+| `0x1122A0` | `0x004215E4` | R6にbase addressをロード |
+| `0x112380` | `0x004215E4` | R4にbase addressをロード |
+| `0x112B42` | `0x004215E4` | R13にbase addressをロード |
+| `0x1132F0` | `0x0042155E` | R5にaddressをロードし、byte値を読む |
+| `0x1132F4` | `0x0042155F` | R7にaddressをロードし、byte値を書き込む |
+| `0x113318` | `0x0042155E` | R5にaddressをロードし、byte値を読む |
+| `0x11331C` | `0x0042155F` | R7にaddressをロードし、byte値を書き込む |
+| `0x113334` | `0x004215F0` | R2にaddressをロードし、byte値を書き込む |
+
+**重要:** このlisting内に `0x0042158F` のliteral address参照は見つからなかった。これはscript2.txtに収録された1149行についての結果であり、MU2000 firmware全体に参照が存在しないことを意味しない。
+
+### 60.2 0x00421561参照の意味とsnapshot値
+
+SH-2 listingの `0x1115DE-0x1115E4` は、`0x00421561` のbyteを読み、値が `3` か比較する。
+
+- listing上の処理: `MOV.B @R3,R0` → `EXTU.B R0,R0` → `CMP/EQ #3,R0`
+- 6つのPART+ snapshotでは、`0x00421561` は全状態で `00`。
+- したがって、今回のPART+系列で `0x00421561` が変化するselector byteであるという証拠はない。
+
+### 60.3 0x004215E4をbaseにする別のデータ参照
+
+`0x112380` の処理では、`0x004215E4` をbaseとしてbyte `[base+0x0E]` を読み、その値を13倍して `base+0x116` に加算する。listing上の算術から、helperへ渡すaddressは次の形になる。
+
+`0x004215E4 + 0x0116 + 13 * *(uint8_t *)(0x004215E4 + 0x0E)`
+
+`0x112B42` にも同じbase、stride 13、offset `0x116` を使う計算が見られる。これはbase付近にindex byteと13-byte strideのrecord arrayを持つデータ構造がある可能性を示す。ただし、helperの役割やrecordの意味はこのlisting断片だけでは確定しない。
+
+- 6つのPART+ snapshotでは `0x004215E4` のbyte値は全て `04`。
+- `0x0042158F` はこのbaseより `0x55` byte前に位置する（`0x004215E4 - 0x55 = 0x0042158F`）。
+- したがって、現状では `0x0042158F` をこのbase-relative record arrayの一部とする根拠はない。
+
+### 60.4 その他の近傍アドレスとのsnapshot比較
+
+前回の6 snapshot（baseline 00、PART+16/32/48/64/65）からbyte値を再取得した。
+
+| RAM address | baseline 00 | +16 | +32 | +48 | +64 | +65 | listingで確認した用途 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `0x0042155E` | `2C` | `40` | `3D` | `F8` | `EA` | `F0` | byte read |
+| `0x0042155F` | `67` | `2C` | `B0` | `DE` | `57` | `99` | byte write |
+| `0x00421561` | `00` | `00` | `00` | `00` | `00` | `00` | byte read、値3と比較 |
+| `0x0042158F` | `00` | `10` | `20` | `30` | `40` | `41` | listing内の直接参照なし |
+| `0x004215E4` | `04` | `04` | `04` | `04` | `04` | `04` | base address |
+| `0x004215F0` | `00` | `00` | `00` | `00` | `00` | `00` | byte write |
+| `0x004215F6` | `67` | `67` | `67` | `67` | `67` | `67` | script1で関数引数として渡される |
+| `0x00421C54` | `00` | `00` | `00` | `00` | `00` | `00` | byte read（script2 0x1115E8以降） |
+
+`0x0042155E/5F` はlisting上でread/writeされるが、snapshotでは値が大きく変化する。PART+操作だけに固有の変化か、capture間の別状態によるものかは未確定であり、PART selectorとは分類しない。
+
+### 60.5 script1の0x004215F6参照
+
+対象:
+- `S-MU2000-private-data/ram-dumps/script1.txt`
+- blob SHA: `d9cad5c76dcd71fdaceb187636e39eaab6c31955`
+
+`0x0EDD82` で `0x004215F6` をR4へロードし、`0x000F28C6` を呼び出す際の引数として渡す。その直後の命令列には `R5=18`、続いて `R5=11` などが見えるが、呼び出し先関数の完全な引数規約・処理内容は未確認。
+
+6 snapshotでは `0x004215F6` は全て `67` で、PART+操作系列では変化しない。従って `0x0042158F` と同じPART+ counterだとする根拠はない。
+
+### 60.6 現時点の結論と次の調査
+
+**確認済み**
+- script2.txt内の1149行に `0x0042158F` のliteral address参照はない。
+- `0x00421561` はSH-2コードから読み出され、値3と比較されるが、今回のsnapshotでは全て0。
+- `0x004215E4` は別の処理でbase addressとして使われ、`base+0x116+13*n` 形式のrecord参照計算が見える。
+- `0x0042155E/5F` はread/writeされるが、PART+系列の変化との因果は未確認。
+- `0x004215F6` はscript1内で関数引数として渡されるが、snapshotでは一定値 `67`。
+
+**未解決**
+- `0x0042158F` を読み書きするfirmware側の実際の命令・関数。
+- このbyteの意味がPART index、port selector、操作カウンター、または別のstateのどれか。
+- そのstateとVoice Reserve/Part Reserveの16-byte dataとの関係。
+
+**次の調査**
+1. script1/script2の元となったfull disassemblyから、`0x0042158F` を直接参照するliteral pool、またはbase pointer + offsetによる間接参照を探す。
+2. `0x004215E4` を使うhelper（`0x00145674`）と13-byte recordの用途を追い、`0x0042158F` との構造上の関係を確認する。
+3. PART+操作前後のsnapshot差分は、capture timingと他の操作状態が統制されたデータが得られるまで相関として扱う。
+
+今回もMU2000側のstate調査とGSD offset競合は分離する。ValleyBell `+0x79` とJMPlayer `+0x00` の競合は引き続き保留。製品ソース・テストコードの変更およびテスト実行は行っていない。
