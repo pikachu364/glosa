@@ -417,7 +417,8 @@ public static class RcpConverter
                 Unroll(file, track.Events, song.EventLength, endless, ref steps, unrolled);
 
                 // A muted track, and one holding nothing but its end mark, stay out.
-                if ((track.Mode & 0x01) != 0 || unrolled.Events.Count <= 1) continue;
+                if ((track.Mode & 0x01) != 0 || unrolled.Events.Count == 0 ||
+                    unrolled.Events.All(e => e.Cmd == Cmd.TrackEnd)) continue;
 
                 smf.Clear();
                 Convert(track, unrolled, smf);

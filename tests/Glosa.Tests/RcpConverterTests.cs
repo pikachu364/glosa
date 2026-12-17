@@ -526,6 +526,17 @@ public class RcpConverterTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ASingleNoteTrackWithoutTrackEndIsNotDropped(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t.Note(60, st: 48, gt: 24)));
+
+        Assert.Contains((0L, 0x90, 60, 100), Channel(s));
+        Assert.Contains((24L, 0, 0x90, 60), NoteOffs(s));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void KeyPressureUsesTheTracksTranspose(bool g36)
     {
         MidiSequence s = Read(new RcpBuilder(g36).Track(2, t => t
