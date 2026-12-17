@@ -4525,3 +4525,64 @@ Track 0の相対offset `0x7C` にTrack Exclusive event `98 00 00 00` があり�
 3. RAM dumpは、対象領域と保存形式の関係を特定してから検索する。無差別な文字列一致をVoice Reserveの証拠にしない。
 
 GSDの `+0x79` とJMPlayerの `+0x00` の競合は引き続き保留する。製品コード・テストコードの変更およびテスト実行は行っていない。
+
+
+## 59. MU2000 RAM dumpの由来とPART+ snapshotを区別して調査（2026-12-17）
+
+### 59.1 RAM dump資料の対象範囲
+
+ユーザー提供の `pikachu364/S-MU2000-private-data` にある `ram-dumps` を追加確認した。
+
+参照:
+- [ram-dumps README](https://github.com/pikachu364/S-MU2000-private-data/blob/data/split-rom-dump-0x4000/ram-dumps/README.md)
+- [manifest.json](https://github.com/pikachu364/S-MU2000-private-data/blob/data/split-rom-dump-0x4000/ram-dumps/manifest.json)
+- [script1.txt](https://github.com/pikachu364/S-MU2000-private-data/blob/data/split-rom-dump-0x4000/ram-dumps/script1.txt)
+- [script2.txt](https://github.com/pikachu364/S-MU2000-private-data/blob/data/split-rom-dump-0x4000/ram-dumps/script2.txt)
+- [00421590-0042158F.txt](https://github.com/pikachu364/S-MU2000-private-data/blob/data/split-rom-dump-0x4000/ram-dumps/00421590-0042158F.txt)
+
+確認事項:
+
+- READMEはこのディレクトリをMU2000調査用のRAM/ROM dump archiveと説明している。
+- `script1.txt` は `tools/dump/sh2dis.py` に `R:\roms\mu2000_flash.bin` を入力し、複数のLOAD SITE周辺をSH-2逆アセンブルするPowerShell実行記録である。
+- `script2.txt` もSH-2命令表記とMU2000メモリアドレスを含む逆アセンブル断片である。
+- 従って、この資料群はMU2000側のfirmware/RAM調査資料であり、PC-98上のRecomposer 98実行ファイルやGSDファイルのRAM imageとは区別する。これらのSH-2 listingをGSDの構造証拠として扱わない。
+- `00421590-0042158F.txt` の内容は190個のアドレス一覧で、Voice Reserve値やGSDデータ本体ではない。ファイル名の区間表記が何を意味するかは確認できていない。
+- `ram-dumps/README.md` は小範囲extractの意味（code/table/data/mixed）や全dumpの完全なprovenanceが未確定と明記している。
+
+### 59.2 PART+操作前後のRAM snapshot
+
+READMEとmanifestに記載された6ファイルを取得し、base64内容をbinaryへ戻してbyte単位で比較した。各ファイルは262,144 bytes（0x40000 bytes）。
+
+| 状態 | ファイル | README記載のfront-panel label | RAM address 0x0042158F |
+|---|---|---|---:|
+| baseline 00 | `baseline-before-part-00.bin` | A-port 01 part | `00` |
+| PART+ 16 | `after-part-plus-16.bin` | B-port 01 part | `10` |
+| PART+ 32 | `after-part-plus-32.bin` | C-port 01 part | `20` |
+| PART+ 48 | `after-part-plus-48.bin` | D-port 01 part | `30` |
+| PART+ 64 | `after-part-plus-64.bin` | A/D1 | `40` |
+| PART+ 65 | `after-part-plus-65.bin` | A/D2 | `41` |
+
+- README記載の `0x0042158F` の値列 `00, 10, 20, 30, 40, 41` は、6つの実snapshotを取得して照合した結果とも一致した。
+- 6状態の全262,144-byte領域を走査し、この6値の列が完全一致するoffsetは `0x2158F` の1箇所だけだった。近傍byteはこの状態列では一定で、該当offsetの1 byteだけが上記の値へ変化する。
+- baseline 00と各snapshotの差分byte数は、PART+16: 230、+32: 184、+48: 204、+64: 475、+65: 535。差分はこの1 byteだけではなく複数領域に散在する。capture timingや他の状態変化が分離されていないため、差分byteをすべてPART selector由来とはみなさない。
+- READMEはfront-panel labelをuser-reported observationとし、RAM/ROMから独立decodeした結果ではないと留保している。また、正確なcapture timing等も未確認としている。
+- `baseline-before-part-01.bin` もtree上に存在する（262,144 bytes、blob SHA `9b046050b38119252300756fe3abbd5de400861c`）が、READMEの6状態表とmanifestには載っていない。この追加baselineは `0x0042158F` が `00` であり、baseline 00と1,709 bytes異なる。文書化されたPART+系列に混ぜず、別captureとして扱う。
+
+### 59.3 GSD / PART保存形式との関係
+
+- `main`、`analysis/recomposer95-disasm`、`data/split-rom-dump-0x4000`、`docs/ram-dump-index` の4 branchのrecursive treeを確認したが、ファイル名拡張子 `.GSD`、`.GRT`、`.PRT`、`.R30PR` のファイルは見つからなかった。
+- 今回確認したRAM snapshotはMU2000側のPART+操作に伴う状態変化を記録している。値 `0x0042158F` の意味はまだ確定しておらず、16-part Voice Reserve dataやRecomposer 98のGSD block offsetとの接続も確認できていない。
+- したがって、このsnapshot結果はMU2000側のPART操作・selector状態を追う補助資料として保存する。ValleyBell方式 `+0x79` とJMPlayer方式 `+0x00` のどちらがGSDの正しいoffsetかを判定する証拠には使わない。
+
+### 59.4 次の調査
+
+1. MU2000側の調査を続ける場合は、SH-2 firmware内で `0x0042158F` を読み書きする参照元を追い、この1-byte値がどのstateを表すか確定する。現時点で確認したscript1/script2の抜粋には、当該アドレスそのものへの直接参照は見つかっていない（近傍の `0x004215E4`、`0x004215F6` 等の参照は存在する）。
+2. GSD offset競合の解決には、引き続き同一曲の真正GSDとR36/RCP内の既知Part Reserve値、またはpayload schemaが判明したRecomposer PART保存ファイルが必要。
+3. MU2000のRAM snapshot内で似た16-byte列を見つけても、address mapping、writer/read path、SysExとの対応が立証されるまではVoice Reserveと命名しない。
+
+### 59.5 CI運用
+
+- 調査記録などコード作成・修正を含まないコミットには、commit messageに `[skip ci]` を付ける。
+- コードの新規作成・修正を含むコミットでは `[skip ci]` を付けず、CIを通常実行する。
+
+GSDの `+0x79` とJMPlayerの `+0x00` の競合は引き続き保留する。今回も製品ソース・テストコードの変更およびテスト実行は行っていない。
