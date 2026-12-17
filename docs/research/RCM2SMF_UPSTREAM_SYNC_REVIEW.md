@@ -4095,3 +4095,137 @@ Roland SC-55公式Owner's ManualのGS Patch Parameter表では、Part Block番�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 54. JMPlayer独立実装との照合：Drum Map 83音、Voice Reserve配置、追加Tuning
+
+### 54.1 調査対象と証拠レベル
+
+JMPlayerの固定commit `da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b` にある次の資料・実装を、pinned upstreamおよびValleyBellと照合した。
+
+- `docs/formats/en/rcp.md`
+- `rcpfilehandler.cpp`
+
+このcommitのリポジトリツリーには、説明に出てくる`3DAYS.GSD`、`BAMBOO.GSD`、対応する参照MIDIそのものは含まれていない。従って、32/32 byte-identicalという結果は、JMPlayerの文書・コードに記載された検証報告として扱い、この調査で同じfixtureを再実行した結果とは区別する。
+
+### 54.2 Drum Mapの83レコードは、JMPlayer実装で明示的に採用されている
+
+JMPlayerの`rcpfilehandler.cpp`は次の固定値を使用する。
+
+- Map 1 base: `0x07D6`
+- Map 2 base: `0x0922`
+- 1 noteあたり4 bytes
+- `k < 83`で83レコードを走査
+- `n = 27 + k`でMIDI note indexへ配置
+
+従って対象はnote 27..109。第83レコードはnote 109であり、upstream/ValleyBellが読み飛ばす各Setup末尾4 bytesを4 parameter列へ取り込む実装となる。
+
+JMPlayer文書は、2曲の参照MIDIに対して16 Drum Map blocksずつ、計32 blocksをGSDから再構築し、byte-identicalだったと報告する。これはSection 41で記録したJMPlayerの独立調査結果と一致する。今回、ソースコードでも83回ループとnote 27+kへの格納を直接確認した。
+
+一方、ValleyBellの固定`RCPFormat.txt`は「82 drum notes (notes 27..108), 4 bytes each, use of the 83th entry is unknown」と記述し、upstream/ValleyBellの変換コードは82回だけ処理する。よって実装・資料間の差は明確である。
+
+**評価:** note 109を含む83レコード解釈は、JMPlayerの参照MIDI照合報告と実装によって有力になった。ただし、参照fixtureが当該commitのリポジトリ内に存在しないため、独立再現は未実施。upstream側が82回で止める理由も依然不明。note 109が全てのRecomposer GSDで常に有効か、特定バージョン・編集ソフトに限るかは未確定。
+
+### 54.3 Part Blockの通常field位置は、JMPlayerの別base表記と絶対offsetで整合する
+
+JMPlayerはPart block baseを`0x0035`、strideを`0x7A`とし、block内を次のように説明する。
+
+- `f[0x00]`: Voice Reserve
+- `f[0x01]`: Tone Bank
+- `f[0x02]`: Tone Number
+- `f[0x03]`: Receive Channel
+- `f[0x16]`: Rhythm Part
+- `f[0x17]`: Key Shift
+- `f[0x1A]`: Level
+- `f[0x1D]`: Panpot
+
+一方、upstream/ValleyBellはPart Parameter本体のbaseを`0x0036`として、Bank MSBを`+0x00`、Tone Numberを`+0x01`、Rx Channelを`+0x02`、Rhythm Partを`+0x15`、Key Shiftを`+0x16`、Levelを`+0x19`、Panpotを`+0x1C`としている。
+
+Voice Reserve以外の主要fieldは絶対offsetに直すと一致する。例：
+
+| field | JMPlayer表記 | 絶対offset | upstream/ValleyBell表記 | 絶対offset |
+|---|---|---:|---|---:|
+| Tone Bank | base `0x35` + `0x01` | `0x36` | base `0x36` + `0x00` | `0x36` |
+| Tone Number | base `0x35` + `0x02` | `0x37` | base `0x36` + `0x01` | `0x37` |
+| Rx Channel | base `0x35` + `0x03` | `0x38` | base `0x36` + `0x02` | `0x38` |
+| Rhythm Part | base `0x35` + `0x16` | `0x4B` | base `0x36` + `0x15` | `0x4B` |
+| Key Shift | base `0x35` + `0x17` | `0x4C` | base `0x36` + `0x16` | `0x4C` |
+| Part Level | base `0x35` + `0x1A` | `0x4F` | base `0x36` + `0x19` | `0x4F` |
+| Part Panpot | base `0x35` + `0x1D` | `0x52` | base `0x36` + `0x1C` | `0x52` |
+
+したがって、JMPlayerのbase表記が1 byte小さいことだけを根拠に、Part Block本体の通常field位置が異なるとは言えない。通常fieldの絶対offsetは一致する。
+
+### 54.4 Voice Reserveの読み出し位置には独立実装間の不一致がある
+
+JMPlayerのコードはVoice Reserveについて、`at = 0x0035 + i * 0x7A`から16 bytesを読み、配列index 0と10をswapして`40 01 10`へ出力する。
+
+一方、upstream/ValleyBellはPart Parameter本体base`0x0036`から各Blockの`+0x79`を読み、GS Part順に並べ替える。Section 51で記録したupstreamの参照absolute offsetsは次の通り。
+
+`[0x04F9, 0x00AF, 0x0129, 0x01A3, 0x021D, 0x0297, 0x0311, 0x038B, 0x0405, 0x047F, 0x0573, 0x05ED, 0x0667, 0x06E1, 0x075B, 0x07D5]`
+
+JMPlayerの読み出しoffset列は、swap前に次の通り。
+
+`[0x0035, 0x00AF, 0x0129, 0x01A3, 0x021D, 0x0297, 0x0311, 0x038B, 0x0405, 0x047F, 0x04F9, 0x0573, 0x05ED, 0x0667, 0x06E1, 0x075B]`
+
+index 0と10をswapした後は次の通り。
+
+`[0x04F9, 0x00AF, 0x0129, 0x01A3, 0x021D, 0x0297, 0x0311, 0x038B, 0x0405, 0x047F, 0x0035, 0x0573, 0x05ED, 0x0667, 0x06E1, 0x075B]`
+
+upstream/ValleyBellの列と比較すると、index 0..9は一致するが、index 10..15は一致しない。JMPlayerは`0x0035`をindex 10へ置き、upstream/ValleyBellは`0x0573`を置く。また、JMPlayer列は最後の`0x07D5`を含まない。
+
+これはSection 51で「upstreamとValleyBellが同じ」と確認したこととは矛盾しない。両者は相互に一致するが、JMPlayerの独立実装は異なる読み出し位置・並べ替えを採用している。
+
+JMPlayer文書は、Voice Reserveについてoffset`0x00`とindex 0/10 swapを、2曲の参照MIDIおよび候補offset総当たりから導いたと説明する。さらに3DAYS.GSDではPart blockの順序とMIDI channelが単純一致せず、block 1と9が互いのchannelを設定する例を挙げる。これらは独立検証の主張として重要だが、当該GSD/MID fixtureはcommitのtreeに含まれず、この調査では再現していない。
+
+**暫定評価:** Voice Reserveはupstream/ValleyBellの一致だけでは正しさを確定できない。JMPlayerの実装と参照MIDI照合報告は、少なくとも再調査が必要な反証材料である。どちらが正しいかは保留する。特に`0x0035`と`0x07D5`のどちらがGS Part 11/16等のVoice Reserve値なのか、GSDの実ファイルと参照MIDIの同一データで再確認が必要。
+
+### 54.5 GSD末尾の追加Master Fine/Coarse Tuningは形式資料に定義がある
+
+ValleyBell固定commitの`RCPFormat.txt`は、GSD末尾を次のように定義している。
+
+| Absolute offset | Length | 記載field | 資料記載の値 |
+|---|---:|---|---|
+| `0x0A6E` | 2 | Master Fine Tuning | Little Endian word。hex `0x2000`がneutral、`0x0000`が1 semitone down、`0x3FFF`が1 semitone up |
+| `0x0A70` | 1 | Master Coarse Tuning | `0x40` default、`0x3F`が1 semitone down、`0x41`が1 semitone up |
+
+これにより、Section 35等で「`0x0A6E`付近がFine/Coarse Tuningかもしれない」としていた仮説は、ValleyBellの形式資料上のfield定義として確認できた。以前の「意味が全く不明」という状態から一段進んだ。
+
+ただし、これはGS側の通常のSystem Master Tune SysEx（GSD offset`0x20..0x23`から作られる`40 00 00`の4-byte data）と別のGSD領域である。ValleyBellは`masterTune` pointerを`0x0A6E`へ設定するが、出力コードでは未使用。upstreamも`0x0A6E`をSysEx化せず、コメントで「Recomposer 3.0はadditional Master Tuning settingsのSysExを送らないようだ」としている。従って「GSDファイルにfieldが存在すること」と「Recomposer 3.0の通常変換で実際に送信されること」は別である。
+
+**未解決:** 追加Fine/Coarse TuningがRecomposer内部でどのような操作・互換目的に使われたか、どのバージョンで値が保存されるか、通常のMaster Tune fieldとの優先関係、MIDI出力で送らない設計理由は未確定。
+
+### 54.6 Drum Setupの公式GS仕様との関係
+
+Roland公式SC-55 MIDI ImplementationはDrum Setup Parameterのnote numberを`00..7F`（0..127）と定義し、Drum Map Bulk Dumpでは各parameterが128 values、nibble化後`0x200` MIDI dataとして2 packetに分割されると記載する。
+
+また、公式parameter tableにはPlay Key、Level、Assign Group Number、Panpot、Reverb Depth、Chorus Depth、Rx Note Off、Rx Note Onの8項目がある。upstream/ValleyBellのGSD converterはこのうちLevel、Panpot、Reverb、Chorusの4項目のみを出力する（Sections 34、36）。JMPlayerもGSDにある4 columnsを出力する。
+
+この公式note rangeはnote 109を含む83-record解釈と矛盾しない。ただし、GS側が128 note addressを持つことだけで、GSDの83rd recordの意味が証明されるわけではない。note 27..109というGSD固有範囲の根拠は、依然として独立実装と参照MIDI比較にある。
+
+### 54.7 確認済み事項・未解決事項
+
+- **確認済み:** ValleyBell `RCPFormat.txt`はGSD Drum Setupを2組、各`0x14C` bytesとし、82 notes 27..108と未知の83rd entryを明記する。
+- **確認済み:** JMPlayer固定commitのコードは各Mapを83レコード読み、note 27..109へ配置する。
+- **有力な独立検証報告:** JMPlayerは2曲の参照MIDIに対してDrum Map 32 blocksをbyte-identicalに再構築したと説明する。ただしfixtureは当該commit treeに含まれず、今回再実行していない。
+- **確認済み:** JMPlayerとupstream/ValleyBellのPart Block通常fieldは、base表記を絶対offsetへ変換すると一致する。
+- **確認済み:** JMPlayerのVoice Reserve読み出し位置・順序は、upstream/ValleyBellと異なる。index10以降に差があり、JMPlayerは`0x0035`を使用、upstream/ValleyBellは末尾`0x07D5`まで読む。
+- **未解決:** Voice Reserveに関してJMPlayerの参照MIDI照合報告とupstream/ValleyBellの実装差を、同じ実GSD/参照MIDIで独立再現すること。
+- **確認済み（ValleyBell形式資料）:** `0x0A6E..0x0A70`は追加Master Fine/Coarse Tuning fieldとして記載される。
+- **確認済み:** upstream/ValleyBellは追加Master Fine/Coarse Tuningを通常変換のSysEx出力へ含めていない。
+- **未解決:** 追加Tuning fieldの保存・使用条件、通常Master Tuneとの関係、非出力の理由。
+- **未実施:** GSD実fixtureの再構築検証、Glosaソース・テスト変更、テスト実行。
+
+### 54.8 参照資料
+
+- Roland SC-55 Owner's Manual, MIDI Implementation, Drum Setup Parameters / Bulk Dump, printed pp.82–83: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- ValleyBell pinned `RCPFormat.txt`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/RCPFormat.txt
+- ValleyBell pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+- JMPlayer pinned format document: https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/docs/formats/en/rcp.md
+- JMPlayer pinned implementation: https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/rcpfilehandler.cpp
+- Roland SC-55 official MIDI Implementation extraction: `turn137394view0`, lines 4149–4165 and 4225–4253.
+
+### 54.9 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
