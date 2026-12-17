@@ -3087,3 +3087,59 @@ Roland SC-55 Owner's ManualのDrum Set Table（pp.69–71）では、次の範�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 44. 公開TEST.GSDサンプルの実体確認と証拠能力
+
+### 44.1 公開サンプルの発見
+
+- 公開リポジトリ `ruliciamisaki/rcp2mid-web-public` の `samples/` に `TEST.GSD` と `sample_loop.rcp` が存在する。
+- READMEは `sample_loop.rcp` を「無限ループ + 小節リピート + GSD参照」、`TEST.GSD` を音源設定ファイルとして列挙している。
+- 同じREADMEのファイル構成説明は、`samples/` を「動作確認用に生成した合成テストデータ」と明記している。
+- よって、これらは実在ユーザーのRecomposer制作物や実機から吸い出したGSDの証拠ではなく、公開ソフトウェアの動作確認用fixtureとして扱う必要がある。
+
+### 44.2 バイナリと参照関係の確認
+
+- `TEST.GSD` のサイズは2,673 bytesで、`0x0A71` bytes（Section 29/31で確認したupstreamの最小長）と一致する。
+- ヘッダには `COME ON MUSIC` と `GS CONTROL 1.0` があり、upstream GSD識別条件と一致する。
+- `sample_loop.rcp` はRCP2形式で、ヘッダのGSDファイル名フィールド（0x1D6..0x1E5）に `TEST.GSD` を指定している。
+- したがって、ファイル識別とRCPからのサイドカーファイル参照を確認するfixtureとしては利用できる。
+
+### 44.3 Part Blockの値を実データの証拠に使えない理由
+
+- upstreamのGSD変換器はPart Blockを `0x0036 + i * 0x7A` から16個読み、各Blockの `+0x02` をMIDI Rx Channel、`+0x15` をUse For Rhythm Partの入力として扱う（Section 43参照）。
+- TEST.GSDの各Part Blockから当該2 byteをそのまま読むと、`+0x02` は次の並びになる：
+  `08 5E 34 0A 60 36 0C 62 38 0E 64 3A 10 66 3C 12`
+- `+0x15` は次の並びになる：
+  `0D 63 39 0F 65 3B 11 67 3D 13 69 3F 15 6B 41 17`
+- これらはバイナリ上のraw byte値であり、ここではチャンネル番号やMAP番号に読み替えない。READMEが全サンプルを合成テストデータと明記しているため、実際のユーザー設定の分布や、Part 10以外のDrum Partの実例を示す証拠にはならない。
+- 特に `+0x15` のraw値をそのままMAP1/MAP2の実使用例として数えることはできない。upstream変換コードのビット抽出後の値と、fixtureのraw値の意味づけを分ける必要がある。
+
+### 44.4 公開資料検索の結果
+
+- `"COME ON MUSIC" "GS CONTROL 1.0"` を手掛かりに公開コード・資料を検索すると、ValleyBellの `RCPFormat.txt`、`rcp2mid.c`、および複数の独立実装が見つかる。
+- しかし今回の検索では、Part 10以外のドラム割り当てやMAP1/MAP2の併用状況を確認できる、出所の明確な実ユーザーGSDファイルは得られなかった。
+- これは「そのようなGSDが存在しない」という意味ではない。現時点で入手できた資料に実例がない、という限定的な結果である。
+
+### 44.5 現時点の結論と次の調査
+
+- **確認済み:** 公開されたTEST.GSDは正しい識別ヘッダと最小長を持ち、RCPサンプルからファイル名参照されている。
+- **確認済み:** 公開リポジトリ自身がsamplesを合成テストデータと説明している。
+- **確認済み:** そのためTEST.GSDはGSD読み込み・変換経路の確認には使えるが、実際のRecomposer利用者がどのPartへMAP1/MAP2を割り当てたかを示す実例には使えない。
+- **未解決:** 実際にRecomposer/SC-55で作成されたGSDにおけるPart 10以外のDrum Partの使用例。
+- **未解決:** 実際の曲データでMAP1とMAP2を同時使用する例、およびChannel 10以外の受信チャンネルにDrum Partを割り当てた例。
+- **次の方針:** 合成fixtureのraw値をこれ以上実使用統計へ転用せず、出所が確認できる実GSDまたは当時の公式・一次資料を探す。入手できない場合は、仕様上可能であることと、実際に使われた頻度・実例の有無を区別したまま記録する。
+
+### 44.6 参照資料
+
+- 公開サンプルリポジトリREADME（samplesを合成テストデータと明記）: https://github.com/ruliciamisaki/rcp2mid-web-public/blob/main/README.md
+- TEST.GSD: https://github.com/ruliciamisaki/rcp2mid-web-public/blob/main/samples/TEST.GSD
+- sample_loop.rcp: https://github.com/ruliciamisaki/rcp2mid-web-public/blob/main/samples/sample_loop.rcp
+- upstream pinned GSD converter: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell RCPFormat.txt: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/RCPFormat.txt
+
+### 44.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
