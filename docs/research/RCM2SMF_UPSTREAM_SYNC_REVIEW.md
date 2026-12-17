@@ -3143,3 +3143,81 @@ Roland SC-55 Owner's ManualのDrum Set Table（pp.69–71）では、次の範�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 45. GSD Part BlockのDrum Map値をビット単位で追跡
+
+### 45.1 upstreamの実際の変換式
+
+- upstream pinned `rcm_ctrl_converter.js` の `convertGsdToSysEx()` は、各Part Blockを `0x0036 + i * 0x7A` から取得する。
+- `makeSysExsForPatch()` 内で、Part Blockの `+0x02` をRx Channel値としてnibblizeし、GS Part Parameterへ格納する。
+- `+0x13`、`+0x14`、`+0x15` は、GS Part ParameterのData byteに対応する2つのnibbleへ組み立てられる。
+- 具体的な式は次のとおり：
+  `nibble10 = ((bytes[0x13] & 0x01) << 3) | ((bytes[0x15] & 0x03) << 1) | ((bytes[0x15] > 0) ? 0x01 : 0x00)`
+  `nibble11 = bytes[0x14] & 0x03`
+- GS SysExのデータは7-bit値を上位／下位nibbleへ分割して送るため、上記のnibble10/nibble11はGS Part Parameterの値の一部を構成する。
+
+### 45.2 +0x15の意味を分解
+
+- `bytes[0x15] & 0x03` がMAP選択フィールド（2 bit）。
+- `bytes[0x15] > 0` がDrum Partとして有効にするフラグ（1 bit）。
+- したがって、upstreamが想定する公式値0..2については次の対応になる：
+
+| GSD Part Block +0x15 | MAP選択ビット | Drum Part有効ビット | GS上の意味 |
+|---:|---:|---:|---|
+| 0 | 0 | 0 | OFF（通常Part） |
+| 1 | 1 | 1 | MAP1 |
+| 2 | 2 | 1 | MAP2 |
+
+- 重要：`+0x15` の値をそのままGSへ送るわけではない。MAP番号とDrum Part有効状態を別ビットとして組み立てている。
+- 公式仕様の許容値は0..2。upstreamコードは値域検証をせず、下位2 bitとゼロ判定で符号化する。
+- そのため、raw値3はMAPフィールド3＋有効フラグ1となり、公式のOFF/MAP1/MAP2定義には含まれない。3以上の値を有効なMAPとして解釈してはならない。異常値の扱いはGSD形式仕様の確認が必要。
+- `+0x13` bit0は同じnibbleのbit3へ入り、Mono/Poly Modeの一部を構成する。`+0x14` bit0..1は次のnibbleへ入り、Assign Modeとなる。従って、+0x15だけを単独のGSパラメータbyteとして見ると誤解する。
+
+### 45.3 Roland公式仕様との照合
+
+- Roland SC-55mkII Owner's ManualのPart Parameter表は、`40 1x 15` を `USE FOR RHYTHM PART` とし、値0=OFF、1=MAP1、2=MAP2と定義する。
+- 同マニュアルは初期設定について、Part 10（MIDI CH=10、block x=0）がMAP1、他のPartはOFFと記載する。
+- Roland SC-55ST Owner's Manualは、異なるPartでMAP1とMAP2を同時に使用できると明記する。初期設定はPart 10がMAP1、他Partは通常Part。
+- SC-55STのPart Parameter表でも、`40 1x 15` の定義は0=OFF、1=MAP1、2=MAP2。
+- SC-55のPart Parameter表は、`40 1x 02` をRx Channel（1..16、OFF）として別に定義する。Part番号とBlock番号の対応表もあり、Part 10のBlock番号だけ0、Part 1..9は1..9、Part 11..16はA..F。
+- よって、MAP指定はMIDI Rx Channelとは独立したPart属性である。Part 10／Channel 10／MAP1は初期値であり、固定ルールではない。
+
+### 45.4 GSDの2 Drum Setupとの関係
+
+- upstreamはGSDのDrum Setupを2つ読み、同じGS Drum Map Parameter領域 `0x49` へ出力する。
+- Setup 1はmiddle addressに `0x02..0x0B`、Setup 2は `0x12..0x1B` を使い、同じParameter種類のMAP番号違いとしてアドレスを分ける。
+- Roland公式SC-55のDrum Setup Parameter表は、`m` をMap number（0=MAP1、1=MAP2）と定義し、個別ドラム音の設定アドレスを `41 m1..m8 rr` とする。
+- したがって、GSDの2つのDrum SetupをMAP1/MAP2へ対応づけるSection 39/40の解釈は、公式のMAP番号とupstreamアドレス構造の双方に整合する。
+- SC-55ST公式マニュアルによれば、MAP1とMAP2は異なるPartで同時使用できる。GSDの2 Setupは、GM1のChannel 10ひとつだけに従属するデータではなく、GSの複数Partへ割り当て可能な2種類のDrum Mapデータと考えられる。
+
+### 45.5 ここまでの結論
+
+- **確認済み:** GSD Part Blockの `+0x15` は、upstreamでMAP選択2 bitとDrum Part有効1 bitに分解される。
+- **確認済み:** GSD Part Blockの `+0x02` は別途Rx ChannelフィールドとしてGS Part Parameterへ変換される。
+- **確認済み:** Roland公式仕様のMAP値は0=OFF、1=MAP1、2=MAP2。
+- **確認済み:** SC-55STは異なるPartでMAP1/MAP2を同時使用可能。
+- **確認済み:** 初期設定ではPart 10／Channel 10がMAP1で、他Partは通常Part。
+- **有力な解釈:** GSDはPartごとに「受信チャンネル」と「MAP1/MAP2/OFF」を保持し、2つのMapデータ本体を別々に格納する形式。
+- **注意:** upstreamはGSD `+0x15` の範囲検証を行わない。値3以上の意味は仕様上未確定であり、正常値として扱わない。
+- **未解決:** GSDの正式なフィールド仕様書で、`+0x15` の有効値・予約値・ビット定義を直接確認できる一次資料。
+- **未解決:** 実ユーザー作成GSDで、Part 10以外にMAP1/MAP2が割り当てられた実例。Section 44のTEST.GSDは合成fixtureのため証拠に使えない。
+
+### 45.6 参照資料
+
+- Roland SC-55mkII Owner's Manual, Part Parameter `40 1x 15`: https://cdn.roland.com/assets/media/pdf/SC-55MKII_OM.pdf
+- Roland SC-55ST Owner's Manual, MAP1/MAP2 simultaneous use: https://cdn.roland.com/assets/media/pdf/SC-55ST_OM.pdf
+- Roland SC-55 Owner's Manual, Part Parameter / Drum Setup Parameter: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+
+### 45.7 Section 43の表現補足
+
+- Section 43で「GSD Part Blockの `+0x15` はUse For Rhythm Partの入力」とした点は正しいが、raw byteがMAP番号そのものという意味ではない。
+- 正確には、upstreamが `+0x15` の下位2 bitをMAP選択に、`+0x15 > 0` をDrum Part有効フラグに使用し、GS Part Parameter `40 1x 15` 相当の値を構成する。
+- Section 43の「別フィールドとして保持」という説明は、GSD上の `+0x02` と `+0x15` が独立した入力フィールドである、という意味で維持する。
+
+### 45.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
