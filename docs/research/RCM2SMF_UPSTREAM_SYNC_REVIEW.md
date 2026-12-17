@@ -3023,3 +3023,67 @@ Roland SC-55 Owner's ManualのDrum Set Table（pp.69–71）では、次の範�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 43. GM Channel 10とGS Drum Partの構造的な違い
+
+### 43.1 GM1のChannel 10規則
+
+- GM1 Percussion Key MapはMIDI Channel 10をパーカッション用として定義し、note 35..81を標準ドラム音域とする。
+- GM1のChannel 10規則は「MIDIチャンネル番号」に対する規則であり、GSの内部Part番号やDrum Map番号を直接定義するものではない。
+- GM1標準のChannel 10は、ワイヤ上のMIDI channel nibbleでは0-basedの9に相当する。
+
+### 43.2 SC-55ではDrum PartとMIDI受信チャンネルを別々に設定できる
+
+- SC-55 Owner's Manualは、初期設定でPart 10（MIDI receive channel 10）がDrum Partであると説明する。
+- 同じ説明の中で、Drum Part numberを変更する操作を示し、任意のPartを選択してPart ModeをDrum 1またはDrum 2にできるとしている。
+- マニュアルは「Numerous parts can be set in the drum part」とし、複数PartをDrum Partにできる一方、Drum Set typeはDrum 1／Drum 2の2種類を共有する構成を説明している。
+- SC-55はPartごとのMIDI receive channelも1..16またはOffへ変更できる。
+- よって、GS/SC-55では「Part 10がDrum Part」というのは初期設定であり、GM1のChannel 10予約規則のような固定条件ではない。
+- SC-55ST公式マニュアルのPart Parameter表は、Partごとの `40 1x 15` を `USE FOR RHYTHM PART` と定義し、0=OFF、1=MAP1、2=MAP2としている。さらにMIDI receive channelは別のPart Parameter `40 1x 02` に定義されている。
+- したがってGSでは、少なくともパラメータ仕様上、PartのDrum Map選択とPartのMIDI受信チャンネル設定は独立した項目である。
+
+### 43.3 GSDのPart Blockにも同じ分離がある
+
+- upstream `rcm_ctrl_converter.js` のGSD変換処理は、16 Part Blockを個別に処理する。
+- GSD Part Blockの `+0x02` はMIDI Channelとして読み取られ、GS Part ParameterのRx Channelへ変換される。
+- 同じGSD Part Blockの `+0x15` はUse For Rhythm Partとして読み取られ、GS Part ParameterのDrum Map選択へ変換される。
+- upstreamは `bytes[0x15]` からMAP値（0=OFF、1=MAP1、2=MAP2）を組み立て、PartごとのGS Part Parameterに格納する。
+- このためGSDのデータ構造自体が、MIDI受信チャンネルとDrum Map指定を別フィールドとして保持している。
+- これはGM1の「Channel 10ならパーカッション」という単純なチャンネル規則とは異なる、GS固有のPartベース構造である。
+
+### 43.4 GM互換性との関係
+
+- SC-55の初期設定ではPart 10がMIDI Channel 10を受信し、Drum Map MAP1を使う。これによりGM1のChannel 10パーカッションデータを自然に受け取れる。
+- GSではPartを別の受信チャンネルへ変更し、そこをDrum Partとして利用することもできる。したがって、Channel 10以外でドラムを鳴らすことはGS仕様上可能。
+- 複数PartをDrum Partに設定できるが、SC-55ではDrum Set typeはMAP1/MAP2の2種類を共有する。複数Partが同じMAP1またはMAP2を使うことができる。
+- これは「GM1 Channel 10」と「GS MAP1」を同じ意味として扱えないことを示す。GM1 Channel 10はチャンネル用途の規則、GS MAP1/MAP2はPartに割り当てるドラム音色マップである。
+- GSDが2つのDrum Setupを持つことは、GM1にドラムチャンネルが1つしかないことと矛盾しない。GS側では2つのMapを異なるPart／受信チャンネルへ割り当てられるためである。
+- ただし、GSDの2 SetupをMAP1/MAP2へ対応させる具体的な割り当てはSection 39/40の調査結果に基づく。GM1のChannel 10仕様だけからその対応関係を導くことはできない。
+
+### 43.5 現時点の結論
+
+- **確認済み:** GM1はChannel 10をパーカッション用として定義する。
+- **確認済み:** SC-55の初期設定はPart 10／MIDI Channel 10／MAP1。
+- **確認済み:** SC-55では任意のPartをDrum 1またはDrum 2へ設定でき、複数PartをDrum Partにできる。
+- **確認済み:** SC-55のPartごとのDrum Map選択（`40 1x 15`）とMIDI Rx Channel（`40 1x 02`）は別パラメータ。
+- **確認済み:** upstream GSD変換器も、GSD Part Blockの `+0x02`（MIDI Channel）と `+0x15`（Use For Rhythm Part）を別々にGS Part Parameterへ変換する。
+- **有力な解釈:** GSDはGM1のChannel 10固定方式をそのまま保存する形式ではなく、GSの柔軟なPart／Drum Map割り当てを保存する形式である。GM1互換は初期設定のPart 10／Channel 10／MAP1を通じて実現される。
+- **未解決:** GSDファイル群で、Part 10以外のPartにDrum Mapが割り当てられた実例がどの程度あるか。仕様上可能であることと、実データで一般的であることは分けて調べる必要がある。
+- **未解決:** GSDのMAP2が実際の曲データでどのように使われるか、特にPart 10以外のチャンネルで使用する例があるか。サンプルGSDの解析が必要。
+- **未解決:** GM2の追加ドラムキット仕様が、GSDの2 Map構造や設計に直接影響したか。今回の資料だけでは結論を出さない。
+
+### 43.6 参照資料
+
+- General MIDI Percussion Key Map: https://midimusic.github.io/tech/midispec.html
+- Roland SC-55 Owner's Manual, Drum Part selection and reassignment, pp.20–21: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-55 Owner's Manual, MIDI receive channel per Part: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-55 Owner's Manual, Part Parameters `40 1n 02` and `40 1n 15`: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-55ST Owner's Manual, `USE FOR RHYTHM PART` and MAP1/MAP2: https://cdn.roland.com/assets/media/pdf/SC-55ST_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+
+### 43.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
