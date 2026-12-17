@@ -3753,3 +3753,97 @@ ValleyBellはコメントに`verified with Recomposer 3.0 PC-98`と記載して�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 51. GSD Part Block末尾+0x79のVoice Reserve
+
+### 51.1 GSDフィールドとGS側Voice Reserve
+
+各GSD Part Blockは`0x7A` bytesで、最後の`+0x79`がVoice Reserve値として使用される。16 Part分のブロック先頭は`0x36 + i * 0x7A`なので、ファイル内のVoice Reserve byte位置は`0x36 + i * 0x7A + 0x79`となる。
+
+Roland公式SC-55 Owner's ManualはPartial Reserveを、同時発音可能なPartial数が上限を超えた場合にPartごとの最低確保数を設定する機能と説明する。
+
+- SC-55の最大同時発音数は24 notes/partials。
+- 1音色が2 partialsを使用する場合、同時に鳴らせるnote数は12になる場合がある。
+- Partial ReserveはPartごとに最低確保するPartial数を指定する。
+- SC-55では全PartのPartial Reserve合計を24以下にする必要がある。
+- 公式MIDI実装表の例では、24-voice音源の合計上限を`0x17`（23 decimal）と記載する。本文では24 partialsが上限と説明されているため、表の例示値は「全体上限の一つ手前まで設定した場合」と解釈し、値域そのものと合計制約を区別する。
+
+SC-55mkIIでは名称がVoice Reserveとなり、最大同時発音数28 voices、各PartのVoice Reserve値域`0x00..0x1C`、全Partの合計上限28と説明される。同マニュアルは他GS機種との互換性のため、合計24以下を推奨している。
+
+したがって、SC-55のPartial ReserveとSC-55mkIIのVoice Reserveは、世代によって用語と音源上限が異なるものの、Partごとに最低発音リソースを確保する同系統の機能である。GSDはSC-55用コントロールデータとして扱われるため、SC-55の24-partial制約を基準に解釈するのが適切。
+
+### 51.2 GSDブロック順からGS Part順への並べ替え
+
+upstream pinned `rcm_ctrl_converter.js` は、GSDファイルからVoice Reserve値を16個抽出し、GS System Exclusiveの`40 01 10`へ16 bytesとして送る。
+
+抽出offsetの配列は次のとおり。
+
+`[0x04F9, 0x00AF, 0x0129, 0x01A3, 0x021D, 0x0297, 0x0311, 0x038B, 0x0405, 0x047F, 0x0573, 0x05ED, 0x0667, 0x06E1, 0x075B, 0x07D5]`
+
+これはGSD Part Blockの`+0x79`を単純なファイル順に並べたものではない。GS側のPart順に合わせて、Part10（GSD block index 9）を先頭に移し、その後Part1..9、Part11..16と並べる。
+
+| GS出力index | GS Part | GS Block | GSD Part Block index | GSD内Voice Reserve offset |
+|---:|---:|---:|---:|---:|
+| 0 | 10 | 0 | 9 | `0x04F9` |
+| 1 | 1 | 1 | 0 | `0x00AF` |
+| 2 | 2 | 2 | 1 | `0x0129` |
+| 3 | 3 | 3 | 2 | `0x01A3` |
+| 4 | 4 | 4 | 3 | `0x021D` |
+| 5 | 5 | 5 | 4 | `0x0297` |
+| 6 | 6 | 6 | 5 | `0x0311` |
+| 7 | 7 | 7 | 6 | `0x038B` |
+| 8 | 8 | 8 | 7 | `0x0405` |
+| 9 | 9 | 9 | 8 | `0x047F` |
+| 10 | 11 | A | 10 | `0x0573` |
+| 11 | 12 | B | 11 | `0x05ED` |
+| 12 | 13 | C | 12 | `0x0667` |
+| 13 | 14 | D | 13 | `0x06E1` |
+| 14 | 15 | E | 14 | `0x075B` |
+| 15 | 16 | F | 15 | `0x07D5` |
+
+この並びは、Section 46で確認したGS Block番号とPart番号の対応（Part10→Block0、Part1→Block1、…、Part9→Block9、Part11→BlockA、…）と一致する。
+
+### 51.3 ValleyBell実装との照合
+
+ValleyBell/MidiConverters pinned `rcp2mid.c` の`Gsd2MidTrk()`は、次の`PART2CHN`配列を使用する。
+
+`{0x09,0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x0A,0x0B,0x0C,0x0D,0x0E,0x0F}`
+
+各出力indexについて、`gsdInf->partParams[PART2CHN[curChn] * 0x7A + 0x79]`を読み、16-byte配列`voiceRes`へ格納する。その後`WriteRolandSyxData(..., 0x400110, 0x10, voiceRes, ...)`で、GS address`40 01 10`から16 bytesを送信する。
+
+upstreamの抽出offset配列とValleyBellの`PART2CHN`は、Part順・GSDブロック順とも完全に一致する。
+
+### 51.4 値域・合計制約・機種差
+
+- SC-55公式資料はPartial Reserveの合計を24以下とする。
+- SC-55mkII公式資料はVoice Reserveの各値域を`00..1C`、合計を28以下とする。さらにGS互換性のため合計24以下を推奨する。
+- upstream/ValleyBellのGSD変換処理は、各Partの`+0x79`を値変換せず、そのまま16-byte GSデータへコピーする。
+- 対象処理は各値の個別範囲や全Part合計を検証・クランプしない。したがって、範囲外値や合計超過値を含むGSDは変換データとして出力され得るが、SC-55で有効な設定として受理されることを保証しない。
+- GSDはSC-55 control fileとして導入されるため、SC-55mkIIの28-voice上限をGSD側の妥当性基準に流用しない。mkIIマニュアル自身も互換性のため24以下を推奨している。
+- SC-55の公式MIDI実装表とSC-55mkIIの表ではVoice/Partial Reserveのアドレス表記に世代差・表記差があるが、upstreamとValleyBellは16-byte配列を`40 01 10`から送信する。SC-55mkIIの表では`40 01 10..1F`がPart10、Part1..9、Part11..16の順で明示される。
+
+### 51.5 確認済み事項・未解決事項
+
+- **確認済み:** GSD Part Blockの`+0x79`がVoice/Partial Reserveとして抽出される。
+- **確認済み:** GSD Part Blockは`0x7A` bytes strideで16個並び、Voice Reserveは各blockの最終byte。
+- **確認済み:** upstreamはPart10、Part1..9、Part11..16の順に16値を並べ、GS address`40 01 10`から送信する。
+- **確認済み:** ValleyBellも`PART2CHN`配列を使い、同じ順序・同じoffsetから16値を抽出する。
+- **確認済み:** SC-55 Partial Reserveは合計24以下、SC-55mkII Voice Reserveは合計28以下。mkIIはGS互換性のため24以下を推奨する。
+- **未解決:** GSD一次仕様書で`+0x79`の名前・値域・合計制約を直接確認できる資料。
+- **未解決:** 実ユーザー作成GSDにおけるVoice Reserveの設定分布、合計超過・範囲外データの実例。
+- **未解決:** SC-55以外のGS機種へGSDのVoice Reserveを送った場合の具体的な互換性。
+- **未実施:** Glosa製品コードとの実データ比較、テスト実行。今回も製品ソース・テストコードは変更していない。
+
+### 51.6 参照資料
+
+- Roland SC-55 Owner's Manual, Partial Reserve explanation and MIDI Implementation, Patch Parameters: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-55mkII Owner's Manual, Voice Reserve explanation and Patch Parameters: https://cdn.roland.com/assets/media/pdf/SC-55MKII_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell/MidiConverters pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+
+### 51.7 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
