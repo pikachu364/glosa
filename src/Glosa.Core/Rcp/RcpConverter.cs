@@ -196,7 +196,7 @@ public static class RcpConverter
     {
         public const int UserExclusive0 = 0x90, UserExclusive7 = 0x97;
         public const int TrackExclusive = 0x98, ExternalCommand = 0x99;
-        public const int YamahaBase = 0xD0, YamahaDevice = 0xD1, YamahaParameter = 0xD2, XgParameter = 0xD3;
+        public const int YamahaBase = 0xD0, YamahaParameter = 0xD1, YamahaDevice = 0xD2, XgParameter = 0xD3;
         public const int Mks7 = 0xDC;
         public const int RolandBase = 0xDD, RolandParameter = 0xDE, RolandDevice = 0xDF;
         public const int BankProgramLsb = 0xE1, BankProgram = 0xE2;
@@ -519,7 +519,7 @@ public static class RcpConverter
                             if (on && Seven(gt)) smf.Short(now, 0xD0 | channel, gt);
                             break;
                         case Cmd.KeyPressure:
-                            if (on && Seven(gt, vel)) smf.Short(now, 0xA0 | channel, gt, vel);
+                            if (on && Seven(gt, vel)) smf.Short(now, 0xA0 | channel, FoldNote(gt + keyShift), vel);
                             break;
                         case Cmd.Program:
                             if (on && Seven(gt)) smf.Short(now, 0xC0 | channel, gt);
@@ -527,7 +527,8 @@ public static class RcpConverter
                         case Cmd.BankProgram or Cmd.BankProgramLsb:
                             if (on && Seven(gt, vel))
                             {
-                                smf.Short(now, 0xB0 | channel, e.Cmd == Cmd.BankProgram ? 0 : 32, vel);
+                                smf.Short(now, 0xB0 | channel, 0, e.Cmd == Cmd.BankProgram ? vel : 0);
+                                smf.Short(now, 0xB0 | channel, 32, e.Cmd == Cmd.BankProgramLsb ? vel : 0);
                                 smf.Short(now, 0xC0 | channel, gt);
                             }
                             break;
@@ -624,8 +625,8 @@ public static class RcpConverter
                             break;
 
                         default:
-                            // Nothing Recomposer defines: no time passes on it either.
-                            st = 0;
+                            // Unknown events below F0 still carry step time in rcm2smf.
+                            if (e.Cmd >= 0xF0) st = 0;
                             break;
                     }
                 }
@@ -642,7 +643,16 @@ public static class RcpConverter
                 now += st;
             }
 
-            now = Math.Max(0, now);
+            // A track may end without an explicit TrackEnd event. Close all notes still sounding.
+            long end = now;
+            for (int note = 0; note < 128; note++)
+            {
+                if (gates[note] < 0) continue;
+                long offAt = now + gates[note];
+                NoteOff(offAt, note);
+                end = Math.Max(end, offAt);
+            }
+            now = Math.Max(0, end);
             smf.Meta(now, 0x2F, []);
             _longest = Math.Max(_longest, now);
         }
@@ -780,6 +790,13 @@ public static class RcpConverter
             case 0xCF: smf.SysEx(tick, [0xF0, 0x43, y, 0x1A, g, v, 0xF7]); break;                       // TX802 PCED
             case Cmd.Mks7: smf.SysEx(tick, [0xF0, 0x41, 0x32, c, g, v, 0xF7]); break;
         }
+    }
+
+    private static int FoldNote(int note)
+    {
+        while (note < 0) note += 12;
+        while (note > 0x7F) note -= 12;
+        return note;
     }
 
     private static bool Seven(params ReadOnlySpan<int> values)

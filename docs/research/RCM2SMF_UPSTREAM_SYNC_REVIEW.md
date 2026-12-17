@@ -4738,3 +4738,49 @@ call siteの引数配置だけからcopy関数などと断定することはで�
 - その後、`0x0042158F` が直接参照されるか、base-relative/indirect pointer経由で参照されるかを調べる。
 
 今回もMU2000側PART+ state調査とGSDの `+0x79` / `+0x00` offset競合は分離する。GSD offset競合の結論は保留のまま。製品ソース・テストコードの変更およびテスト実行は行っていない。
+
+
+## 62. rcm2smf upstream同期の実装反映と採否記録（2026-12-17）
+
+### 62.1 比較基準
+- upstream: [shingo45endo/rcm2smf](https://github.com/shingo45endo/rcm2smf) `master` HEAD `e7970973908ae2e49a64754a61fb1c395279f586`（2026-10-31）
+- Glosa branch: `test/rcm2smf-upstream-d1-d2`
+- 変更前Glosa HEAD: `9898522536cafe81d517e763aeb825a4b11946b1`
+- 対象: `src/Glosa.Core/Rcp/RcpConverter.cs`、`tests/Glosa.Tests/RcpConverterTests.cs`
+
+JavaScriptをそのまま移植せず、Glosaの既存Writerとevent modelに合わせて選択的に移植した。
+
+### 62.2 取り込んだもの
+| 項目 | 反映内容 | 根拠・留保 |
+|---|---|---|
+| Yamaha D1/D2 | D1=Yamaha Parameter、D2=Yamaha Device/Model | upstreamのEVENT_RCP定義とRecomposer 98内部handler解析が整合。全バージョンの外部RCP/G36仕様を実ファイルで独立証明したわけではない |
+| Unknown event Step Time | 未知commandがF0未満ならST保持、F0以上ならST=0 | upstream `c845e963b0ceb17bb0cbce3c233bf787af2c6b9a` |
+| Bank Select | E2はCC#0=vel/CC#32=0、E1はCC#0=0/CC#32=vel、その後Program Change | upstream `6c48eab5579fb3a88446714efb3c265f1e7e9cb5` |
+| Poly Key Pressure | keyShift/PlayBiasを適用し、範囲外は12半音単位でfold | upstream `9b4dab39b7bd53e8b816f237c15fa98954076a8b`。foldingはupstreamコメント由来で独立実機確認なし |
+| TrackEndなしの残存ノート | event列終端で残存gateを消化しNote Offを出し、EOT時刻を延長 | upstream `02bfe424c7de2c971d7c50f7fc2238c22ce970e5`。RCP2/G36 fixtureを追加 |
+
+### 62.3 取り込まなかったもの
+| 項目 | 今回の扱い | 理由 |
+|---|---|---|
+| [ch]置換と複数Port判定 | 見送り | Glosa既存テストは0～31の通し番号、upstreamはport内channel番号。MIDI_CH eventを含むspread判定も別仕様変更 |
+| Channel OFF時のUser/Track Exclusive | 見送り | Glosa既存テストはchannel OFFでも[ch]を含まないUser Exclusiveを送る挙動を固定。SysEx互換性判断が必要 |
+| Yamaha/Roland state・SysExのchannel OFF gating | 見送り | Glosaの既存SysEx方針と一貫した整理が必要なため、今回混ぜない |
+| 7-bit範囲外値のmask | 見送り | upstreamのignoreOutOfRange相当設定がGlosaにない。現在のevent dropをmaskに変えると不正入力の扱いが変わる |
+| Time Signature / MusicKey / ExternalCommand / KeyScan / UserPrg / MCP機能 | 見送り | Songモデル・SMF出力に関わる機能追加。別設計・テスト課題とする |
+| GSD Voice Reserve offset | 保留 | ValleyBell +0x79とJMPlayer +0x00の競合は未解決。今回の同期根拠に流用しない |
+
+### 62.4 追加・更新したテスト
+- RCP2/G36双方でYamaha D1/D2のupstream側意味付けを検証。
+- E2/E1双方でCC#0/CC#32のBank Select pairを検証。
+- C4（F0未満）のST保持とF4（F0以上）のST不使用を分離。
+- TrackEndなしのRCP2/G36 trackで残存Note Offを検証。
+- RCP2/G36双方でKey PressureのkeyShift適用を検証。
+
+### 62.5 未解決
+- D1/D2はupstreamとRecomposer 98内部handler解析が一致するが、外部RCP/G36の全バージョンを実ファイルで独立確認する必要がある。
+- Key Pressureの12半音foldingはupstream準拠の暫定移植。公式プレイヤーまたは既知ファイルで未検証。
+- 実RCP/G36 corpusによるupstreamとのSMF byte-level比較は未実施。
+- GSD offset競合、Recomposer 98 PART保存形式、MU2000 RAM dump解析は今回のコード変更対象外。
+
+### 62.6 CI
+製品コードとテストコードを変更するcommitのため、`[skip ci]` は付けずCIを通常実行する。調査記録のみのcommitとは区別する。

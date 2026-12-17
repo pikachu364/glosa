@@ -153,8 +153,9 @@ public class RcpConverterTests
             .Note(60, 48, 24)
             .End()));
 
-        Assert.Equal([(0L, 0xB3, 0, 8), (0L, 0xC3, 5, 0), (0L, 0xB3, 7, 100), (0L, 0xE3, 0, 0x40)],
-                     Channel(s).Take(4));
+        Assert.Equal([(0L, 0xB3, 0, 8), (0L, 0xB3, 32, 0), (0L, 0xC3, 5, 0),
+                      (0L, 0xB3, 7, 100), (0L, 0xE3, 0, 0x40)],
+                     Channel(s).Take(5));
     }
 
     [Fact]
@@ -311,7 +312,7 @@ public class RcpConverterTests
 
         Assert.Equal(
             [(0L, 0xC2, 40, 0), (12L, 0xD2, 0x50, 0), (24L, 0xA2, 60, 0x30),
-             (48L, 0xB2, 32, 3), (48L, 0xC2, 7, 0)],
+             (48L, 0xB2, 0, 0), (48L, 0xB2, 32, 3), (48L, 0xC2, 7, 0)],
             Channel(s).Take(5));
     }
 
@@ -430,14 +431,16 @@ public class RcpConverterTests
         Assert.Equal([mt32], SysEx(s, track: 2).Select(e => e.Data));
     }
 
-    [Fact]
-    public void AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AYamahaParameterGoesToAnXgModuleUntilTheTrackSaysOtherwise(bool g36)
     {
-        MidiSequence s = Read(new RcpBuilder().Track(0, t => t
-            .Command(0xD2, 0, 0x7E, 0x00)          // the default device and base address
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .Command(0xD1, 0, 0x7E, 0x00)          // parameter using default device and base
             .Command(0xD0, 0, 0x02, 0x01)          // base address 02 01
-            .Command(0xD1, 0, 0x11, 0x4C)          // device 11, model 4C
-            .Command(0xD2, 0, 0x00, 0x05)          // with a checksum
+            .Command(0xD2, 0, 0x11, 0x4C)          // device 11, model 4C
+            .Command(0xD1, 0, 0x00, 0x05)          // parameter with checksum
             .Command(0xD3, 0, 0x40, 0x7F)          // without one
             .Note(60, 48, 24)
             .End()));
@@ -484,7 +487,7 @@ public class RcpConverterTests
     }
 
     [Fact]
-    public void ACommandRecomposerDoesNotDefineSendsNothingAndTakesNoTime()
+    public void AnUnknownCommandBelowF0SendsNothingButKeepsItsStepTime()
     {
         MidiSequence s = Read(new RcpBuilder().Track(0, t => t
             .Command(0xC4, 48, 0x05, 0x10)
@@ -492,7 +495,44 @@ public class RcpConverterTests
             .End()));
 
         Assert.Empty(SysEx(s));
+        Assert.Equal([48L], NoteOns(s));
+    }
+
+    [Fact]
+    public void AnUnknownCommandAtOrAboveF0DoesNotTakeTime()
+    {
+        MidiSequence s = Read(new RcpBuilder().Track(0, t => t
+            .Command(0xF4, 48, 0x05, 0x10)
+            .Note(60, 48, 24)
+            .End()));
+
+        Assert.Empty(SysEx(s));
         Assert.Equal([0L], NoteOns(s));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NotesAreClosedAtTheirGateWhenTrackEndIsMissing(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(0, t => t
+            .Note(60, st: 48, gt: 96)
+            .Note(62, st: 48, gt: 24)));
+
+        Assert.Contains((72L, 0, 0x90, 62), NoteOffs(s));
+        Assert.Contains((144L, 0, 0x90, 60), NoteOffs(s));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeyPressureUsesTheTracksTranspose(bool g36)
+    {
+        MidiSequence s = Read(new RcpBuilder(g36).Track(2, t => t
+            .Command(0xED, 0, 60, 0x30)
+            .Note(60, 48, 24), keyShift: 2));
+
+        Assert.Contains((0L, 0xA2, 62, 0x30), Channel(s));
     }
 
     [Fact]
