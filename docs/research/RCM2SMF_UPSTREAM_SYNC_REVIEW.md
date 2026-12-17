@@ -4335,3 +4335,131 @@ GitHubコード検索で `BAMBOO.RCP`、`BAMBOO.GSD`、`3DAYS.RCP`、`3DAYS.GSD`
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行・実GSD比較なし。
+
+## 57. S-MU2000-private-data内のR36/RCPからVoice Reserve実データ候補を確認
+
+### 57.1 リポジトリ全体のfixture所在
+
+対象リポジトリ [S-MU2000-private-data](https://github.com/pikachu364/S-MU2000-private-data) の `main` と `analysis/recomposer95-disasm` をGit tree recursiveで確認した。
+
+- `.GSD` ファイルは両branchのtree内で見つからなかった。
+- JMPlayer文書が挙げる `BAMBOO` / `3DAYS` のファイル名も見つからなかった。
+- `G36_DATA` には4つの `.G36`、`R36_DATA` には4つの `.R36`、`RCP_DATA` には複数の `.RCP` がある。
+- 各データには `rcm2smf` と `valleybell` の変換済みMIDIが置かれているものがある。
+
+**このリポジトリにはJMPlayerの照合fixtureそのものは確認できなかったが、R36/RCPファイル内にVoice Reserveに対応する実データ候補が存在する。**
+
+### 57.2 RUSTY_GS.R36：16-byteのGS Part Reserveデータを直接確認
+
+対象:
+- [RUSTY_GS.R36](https://github.com/pikachu364/S-MU2000-private-data/blob/main/R36_DATA/RUSTY_GS/RUSTY_GS.R36) — blob SHA `e6252a7fecdcd378c05d7c6ed1f522d5b2cb331c`
+- [rcm2smf/RUSTY_GS.mid](https://github.com/pikachu364/S-MU2000-private-data/blob/main/R36_DATA/RUSTY_GS/rcm2smf/RUSTY_GS.mid) — blob SHA `0bcb02e5da1c68dcc4153a241f701d95d026de1b`
+
+R36 headerのUser Exclusive slot 2（現行RcpConverterの配置式 `0x406 + 48 * slot + 24` による絶対offset `0x4C6`）に、次の24-byte列がある。
+
+~~~text
+41 10 42 12 40 01 10
+04 02 03 03 02 02 02 02 02 02 00 00 00 00 00 00
+17
+~~~
+
+先頭7 bytesはGS DT1のdevice/model/address、続く16 bytesがPart Reserve data、末尾 `17` がchecksum。Track 0の相対offset `0x60` には `92 30 00 00` があり、User Exclusive slot 2を参照するイベントになっている。
+
+変換済みMIDIのtrack 1にはコメント `Voice R.` と同tickのGS SysExがあり、16-byte dataは上記slot 2の内容と一致する。つまり、**この値は古い変換済みMIDIだけに依存せず、元のR36ファイルのUser Exclusive領域から直接確認できる。**
+
+16-byte data:
+~~~text
+04 02 03 03 02 02 02 02 02 02 00 00 00 00 00 00
+~~~
+
+### 57.3 MIND55.R36：VOICE RESEVEコメントと16個の連続parameter値
+
+対象:
+- [MIND55.R36](https://github.com/pikachu364/S-MU2000-private-data/blob/main/R36_DATA/MIND55/MIND55.R36) — blob SHA `7f47e6d684f1a61445c2760c7565df0f1d8dc7aa`
+- [rcm2smf/MIND55.mid](https://github.com/pikachu364/S-MU2000-private-data/blob/main/R36_DATA/MIND55/rcm2smf/MIND55.mid) — blob SHA `8f25723fb34166ada35508b00337025f0ff7b456`
+
+Track 0の相対offset `0x140` のコメントイベントと続くcontinuationは、文字列 `VOICE RESEVE`（原ファイル上の綴り）を構成する。その直後、相対offset `0x168` から `0x1A4` に、次の16個のparameterイベントが連続する。
+
+~~~text
+DE 00 10 02
+DE 00 11 03
+DE 00 12 03
+DE 00 13 06
+DE 00 14 01
+DE 00 15 00
+DE 00 16 03
+DE 00 17 02
+DE 00 18 01
+DE 00 19 01
+DE 00 1A 00
+DE 00 1B 00
+DE 00 1C 00
+DE 00 1D 00
+DE 00 1E 02
+DE 00 1F 00
+~~~
+
+先行イベントでdevice/model `10 42` とbase address `40 01` が設定されており、変換済みMIDIではaddress `40 01 10` から `40 01 1F` までの16個のGS SysEx parameter writeとして出力される。
+
+対応する16値:
+~~~text
+02 03 03 06 01 00 03 02 01 01 00 00 00 00 02 00
+~~~
+
+これはbulk 16-byte writeではなく、16個の1-byte writeとして格納・出力される例。R36原本にあるparameter値とコメントの並びを直接確認できる。
+
+### 57.4 BLUEOP88.R36：Track Exclusive内のbulk 16-byte write
+
+対象:
+- [BLUEOP88.R36](https://github.com/pikachu364/S-MU2000-private-data/blob/main/R36_DATA/BLUEOP88/BLUEOP88.R36) — blob SHA `1229a6966b306bd7ffd251abb572f19487695f5f`
+- [rcm2smf/BLUEOP88.mid](https://github.com/pikachu364/S-MU2000-private-data/blob/main/R36_DATA/BLUEOP88/rcm2smf/BLUEOP88.mid) — blob SHA `da83ba83c56c7d08d6c64288b3799ae242d573c4`
+
+Track 0の相対offset `0x7C` にTrack Exclusive event `98 00 00 00` があり、続くcontinuation dataから次のSysEx列を復元できる。
+
+~~~text
+41 10 42 12 40 01 10
+03 00 02 00 00 00 00 00 07 00 04 00 01 02 00 06
+16 F7
+~~~
+
+16-byte data:
+~~~text
+03 00 02 00 00 00 00 00 07 00 04 00 01 02 00 06
+~~~
+
+これもR36原本内に明示されたbulk Part Reserve形式のデータであり、変換済みMIDIだけから逆算したものではない。
+
+### 57.5 RCP_DATAとG36_DATAの確認
+
+- `BUTTFLY.RCP` 原本には `41 10 42 12 40 01 10` の並びが2箇所、`FC.RCP` 原本にも2箇所ある。RCP内にPart Reserve形式のSysEx dataが直接記録される例がある。
+- `G36_DATA` の4つの原本 `.G36` と、確認した `rcm2smf` / `valleybell` MIDIには、GS Part Reserveの完全な `41 10 42 12 40 01 10` SysEx signatureは見つからなかった。
+- R36のうち、RUSTY_GSとMIND55では `rcm2smf` MIDIにVoice Reserve相当のSysExがある一方、対応する `valleybell` MIDIでは同signatureが見つからなかった。BLUEOP88では両方の変換結果に同signatureがあるが、出力イベント数・内容の一対一対応までは未確認。
+
+ユーザー指摘のとおり、`rcm2smf` 配下のMIDIは更新前の生成物として扱い、正解データの根拠にはしない。ただし上記3例は、元の `.R36` のUser Exclusive / Track Exclusive / parameter eventから値を直接確認できるため、変換済みMIDIとは独立に調査できる。
+
+### 57.6 RAM dumpの評価
+
+`ram-dumps` には `0x00000000-0x160000.txt`（約24 MB）と多数の範囲別dumpがある。確認した小範囲ファイル（例: `0x00041D00-0x200.txt`）はSH-4命令の逆アセンブル表記を含み、PC-98上のRecomposer用GSDファイルそのものとは確認できていない。
+
+全RAM dumpからVoice Reserve値またはGSD buffer領域を網羅的に抽出したわけではない。現時点では、これらをGSDの実fixtureと断定しない。
+
+### 57.7 Voice Reserveのoffset競合に対する証拠価値
+
+**確認済み:**
+- R36原本内に、16-byte Part Reserve dataのbulk形式（RUSTY_GS / BLUEOP88）と、16個の連続parameter write形式（MIND55）が存在する。
+- RUSTY_GS / BLUEOP88の16-byte値は元R36の保存領域から直接読める。MIND55の16値も元R36のparameter event列から直接読める。
+- RCP原本にも同addressのSysEx列が存在する。
+
+**未解決:**
+- これらはR36/RCP内に既に保存されたPart Reserve設定であり、ValleyBell方式またはJMPlayer方式でGSDから値を抽出した結果ではない。
+- 同じ曲に対応する真正GSDがこのリポジトリ内で見つかっていないため、今回の値を使ってGSDの `+0x79` と `+0x00` のどちらが正しいかは判定できない。
+- JMPlayerが参照したBAMBOO/3DAYS fixtureとの同一性も確認できない。
+
+**次の有効な使い方:** これらのR36/RCPを、Part Reserveの16-byte値とSysEx checksumの既知サンプルとして保持する。GSDのoffset/order判定は、同じ曲の真正GSDが得られた時点で、R36/RCP内の既知値と比較する。異なる曲の値をGSDの正解として流用しない。
+
+### 57.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
+- GSD offset競合の結論は変更せず、保留を維持。
