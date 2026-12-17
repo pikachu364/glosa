@@ -2946,3 +2946,80 @@ SC-55のBulk Dump表はMap番号0/1を49hのmiddle addressで表現し、SC-55�
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 42. GM1標準ドラム音域とSC-55／GS拡張範囲の関係
+
+### 42.1 GM1の標準ドラム音域
+
+- General MIDI Percussion Key Mapでは、MIDI Channel 10のノート番号35..81に標準ドラム音色を割り当てる。
+- GM互換音源が必須として対応するのはこの範囲であり、資料は35..81以外の上下の追加音色や別キットが存在し得ることを明記している。
+- 35..81は両端を含め47音。
+- したがってGM1標準ドラム音域は、GSDの27..108（82音）全体とは一致しない。GM1範囲はGSD／GS側の広い範囲の内側に含まれる。
+- Channel 10というGM1上の慣例と、GSDの2 Drum Setup／GSのMAP1・MAP2の選択は別概念である。GSDの2 mapをGM1の2 drum kitと同一視しない。
+
+### 42.2 Roland SC-55公式ドラム音色表との照合
+
+Roland SC-55 Owner's ManualのDrum Set Table（pp.69–71）では、次の範囲が確認できる。
+
+- Standard/Jazz等の通常ドラムセット表はnote 27..88を掲載する。
+- SFX set（PC57）はnote 39..84。
+- CM-64/32L set（PC128）はnote 34を無音として掲載し、note 35..108に音色を割り当てる。
+- よってSC-55のこれらのドラムセット表を横断した最小・最大note番号は27..108となる。
+- 27..108は82個の整数ノート番号であり、upstreamがGSDから読み込む82レコード（note 27..108）と完全に一致する。
+- 特に、GM1の標準範囲35..81だけでなく、SC-55 Standard/Jazz側の低域拡張（27..34）とCM-64/32L互換側の高域拡張（82..108）を含めると、27..108という連続範囲になる。
+- CM-64/32L setの説明は「MT-32 drum set with SFX sounds added」とされ、GM1標準だけではないRoland独自の互換・拡張音域を含む。
+
+### 42.3 GSDの82レコードとの対応仮説
+
+- GSDのDrum Setup 1/2は各ノートに4パラメータを持ち、upstreamはnote 27..108へ展開する。
+- SC-55公式の複数Drum Set表を横断した音域27..108と一致するため、GSDの82レコードはSC-55のドラム音色・互換セットが実際に使用する連続ノート範囲を対象に設計された可能性が高い。
+- この説明なら、GM1の35..81はその範囲の標準互換サブセットであり、27..34と82..108はGS／Roland拡張やCM-64/32L互換を含めるための余白として理解できる。
+- ただし、SC-55の音色表の範囲とGSDの保存範囲が一致することは強い状況証拠であり、GSD形式の設計者がその音色表を根拠に82レコードを決めたという一次資料は未発見。設計意図そのものは未確定。
+
+### 42.4 83番目（note 109）についての再評価
+
+- SC-55公式CM-64/32Lドラムセット表はnote 108 Bubbleまでを掲載し、note 109を掲載しない。
+- SC-55公式Standard/Jazz等の表もnote 88までであり、SFXはnote 84まで。
+- したがって、公式マニュアルで確認できるSC-55内蔵ドラムセットの範囲は27..108で、note 109は掲載範囲外。
+- 一方、SC-55のDrum Setup個別パラメータ自体はnote 0..127を扱える。よって「内蔵セット表にない」ことは「note 109にユーザー設定できない」ことを意味しない。
+- ValleyBellの形式資料は各Setupの末尾4 bytesを83番目の未知領域と記録する。
+- JMPlayerの独立調査はその4 bytesをnote 109の第83レコードとして扱い、2曲分の参照MIDIに対する32ブロックのbyte-identical再構築を報告する。
+- これらは必ずしも矛盾しない。GSDがnote 109のパラメータ領域を確保していても、SC-55の内蔵プリセット音色表にnote 109の音色が掲載されていない可能性はある。また、JMPlayerのサンプルでnote 109の値が実際にどのような役割を果たすかは別途確認が必要。
+- 現時点では、GSDの物理レコード数が83である可能性と、upstreamの変換対象がSC-55内蔵ドラム音色表に一致する82音である事実を分けて扱う。
+
+### 42.5 現時点の整理
+
+| 観点 | 範囲 | 音数 | 意味 |
+|---|---:|---:|---|
+| GM1標準ドラム | 35..81 | 47 | GM互換音源が標準対応する範囲 |
+| SC-55 Standard/Jazz等 | 27..88 | 62 | Roland GSドラムセット表 |
+| SC-55 SFX | 39..84 | 46 | Roland拡張セット |
+| SC-55 CM-64/32L | 35..108 | 74 | MT-32系＋SFX互換セット |
+| upstream GSD出力 | 27..108 | 82 | 上記SC-55セット群を横断する連続範囲 |
+| JMPlayerのGSD解釈 | 27..109 | 83 | 83番目をnote 109として出力する独立実装 |
+
+### 42.6 暫定結論と未解決事項
+
+- **確認済み:** GM1標準ドラムはChannel 10のnote 35..81（47音）。
+- **確認済み:** SC-55公式マニュアルの内蔵Drum Set表は、通常セットnote 27..88、SFX note 39..84、CM-64/32L note 35..108を掲載する。
+- **確認済み:** これらSC-55内蔵セット群を横断した連続範囲27..108は82音で、upstreamのGSD出力範囲と一致する。
+- **有力仮説:** GSDの82音はGM1だけを対象とするのではなく、GM1互換範囲を含むSC-55／GSの内蔵ドラムセットおよびCM-64/32L互換音域を包含するための範囲である。
+- **未確定:** GSDの設計者がSC-55音色表の27..108を直接参照してレコード数を定めたかどうか。
+- **未確定:** JMPlayerがnote 109として扱う末尾レコードが、実際のGSDサンプルでどの値を持ち、参照MIDI上でどのSysExデータに対応するか。
+- **未確定:** GM1以外のGM2／GS／機種固有拡張のドラムノート範囲がGSD設計にどこまで影響したか。今回確認したGM1資料だけでGM2の範囲は論じない。
+
+### 42.7 参照資料
+
+- General MIDI Percussion Key Map（GM1 note 35..81）: https://midimusic.github.io/tech/midispec.html
+- Roland SC-55 Owner's Manual, Drum Set Table pp.69–71: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-88ST Pro Owner's Manual, SC-55 Drum Set Appendix pp.96–97: https://cdn.roland.com/assets/media/pdf/SC-88ST_PRO_OM.pdf
+- Roland SC-55 Drum Setup Parameter（note 00..7F）: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- ValleyBell `RCPFormat.txt` pinned commit: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/RCPFormat.txt
+- JMPlayer RCP/GSD format notes: https://github.com/jihodaya/jmplayer/blob/da67694588e27e4a8bc9e3f9a6b81d9c54e2d91b/docs/formats/en/rcp.md
+
+### 42.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
