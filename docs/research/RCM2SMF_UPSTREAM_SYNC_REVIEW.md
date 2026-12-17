@@ -3525,3 +3525,115 @@ partMem[0x0D] = partData[0x1E];  // Key Range High
 - 調査Markdownのみ更新。
 - 製品ソース・テストコード変更なし。
 - テスト実行なし。
+
+
+## 49. GSD Part BlockのCC1/CC2・Effect Send・Tone Modify・Scale Tuning
+
+### 49.1 Roland公式SC-55 GS Part Parameterとの対応
+
+Roland公式SC-55 Owner's ManualのPart Parameter表は、次の設定を定義している。
+
+| GSD offset | GS Part Parameter | 内容 | SC-55公式値域・意味 |
+|---:|---|---|---|
+| `+0x1F` | `40 1n 1F` | CC1 Controller Number | `00..7F`（0..127）、default `10` |
+| `+0x20` | `40 1n 20` | CC2 Controller Number | `00..7F`（0..127）、default `11` |
+| `+0x21` | `40 1n 21` | Chorus Send Depth | `00..7F`（0..127）、CC#93 / `Bn 5D vv` |
+| `+0x22` | `40 1n 22` | Reverb Send Depth | `00..7F`（0..127）、CC#91 / `Bn 5B vv` |
+| `+0x23`..`+0x2A` | `40 1n 30`..`37` | Tone Modify 1..8 | `0E..72`、-50..+50、default `40` |
+| `+0x2B`..`+0x36` | `40 1n 40`..`4B` | Scale Tuning C..B | `00..7F`、-64..+63 cents、default `40` |
+
+- `n` はGS Block番号（Section 46）。
+- Chorus Send DepthはMIDI CC#93、Reverb Send DepthはCC#91と同等の値を使う。
+- Tone Modifyの中立値は`0x40`。公式表の値域`0x0E..0x72`は、`0x40`を中心に-50..+50に対応する。
+- Tone Modify 1..8の内容は、順にVibrato Rate、Vibrato Depth、TVF Cutoff Frequency、TVF Resonance、TVA Envelope Attack、TVA Envelope Decay、TVA Envelope Release、Vibrato Delay。
+- Scale TuningはCからBまでの12音それぞれに対するcent単位の調整で、`0x40`が0 cent。
+- SC-55 Owner's ManualではCC1/CC2 Controller Numberのdefault欄はそれぞれ`10`/`11`（表記上のhex値）である。別機種SC-55STの資料ではController Numberの上限が`0x5F`とされる資料も見つかったが、SC-55本体の公式表は`0x7F`であり、機種差を混同しない。
+
+### 49.2 upstreamのnibble列とGSD field順
+
+upstream pinned `rcm_ctrl_converter.js` の `makeSysExsForPatch()` は、対象データを次の順序でGS Bulk Dump用nibble列へ配置する。
+
+1. `bytes[0x21..0x2A]`：Chorus Send Depth、Reverb Send Depth、Tone Modify 1..8の10 bytes。
+2. nibble 4個のゼロ：GS Bulk Dump内の予約領域2 bytes。
+3. `bytes[0x2B..0x36]`：Scale Tuning C..Bの12 bytes。
+4. `bytes[0x1F..0x20]`：CC1/CC2 Controller Numberの2 bytes。
+
+実装上は、最初の10 bytesとScale Tuning 12 bytes、CC1/CC2 2 bytesをそれぞれ `nibblize(...)` し、予約領域に `0,0,0,0` を挿入する。
+
+このため、GSDファイル上でCC1/CC2がTone ModifyやScale Tuningより前にあることは、GS Bulk Dump上でも同じ順で並ぶことを意味しない。upstreamはGS Bulk Dumpのデータ配置順へ明示的に並べ替えている。
+
+### 49.3 ValleyBell実装とのbyte単位の照合
+
+ValleyBell/MidiConverters pinned `rcp2mid.c` の `GsdPartParam2BulkDump()` は、次のようにGS Partデータを構成する。
+
+- `partMem[0x0E..0x17]` ← `partData[0x21..0x2A]`：Effect Send 2項目とTone Modify 8項目。
+- `partMem[0x18]`、`partMem[0x19]` ← `0x00`：予約領域。
+- `partMem[0x1A..0x25]` ← `partData[0x2B..0x36]`：Scale Tuning C..B。
+- `partMem[0x26]` ← `partData[0x1F]`：CC1 Controller Number。
+- `partMem[0x27]` ← `partData[0x20]`：CC2 Controller Number。
+
+ValleyBellは最後に`Bytes2NibblesHL(0x70, bulkData, partMem)`を実行する。対象のPartデータ長は`0x70` bytes（112 bytes）で、upstreamの224 nibblesと同じデータ量である。
+
+upstreamのnibble列を2個ずつ結合したbyte列と、ValleyBellの`partMem`は、今回の対象範囲について次の点で一致する。
+
+- Effect Send/Tone Modify 10 bytesの入力範囲・出力順が一致。
+- 予約領域2 bytesがゼロで一致。
+- Scale Tuning 12 bytesの入力範囲・出力順が一致。
+- CC1/CC2を最後の2 bytesへ移動する点が一致。
+- どちらも各フィールドを独自の数値変換なしにGS Bulk Dumpのbyte/nibble表現へ移す。
+
+### 49.4 Tone ModifyのGS NRPN対応
+
+Roland公式SC-55 Owner's ManualはTone Modify各項目に対応するNRPN操作も示す。
+
+| Tone Modify | 機能 | NRPN MSB/LSB・Data Entry |
+|---|---|---|
+| 1 | Vibrato Rate | `01/08`、CC#6で値 |
+| 2 | Vibrato Depth | `01/09`、CC#6で値 |
+| 3 | TVF Cutoff Frequency | `01/20`、CC#6で値 |
+| 4 | TVF Resonance | `01/21`、CC#6で値 |
+| 5 | TVA Envelope Attack | `01/63`、CC#6で値 |
+| 6 | TVA Envelope Decay | `01/64`、CC#6で値 |
+| 7 | TVA Envelope Release | `01/65`、CC#6で値 |
+| 8 | Vibrato Delay | `01/0A`、CC#6で値 |
+
+NRPNはCC#99（MSB）・CC#98（LSB）で選択し、CC#6（Data Entry MSB）で値を送る。公式表の記法`Bn 63 01 62 xx 06 vv`は、このNRPN選択とData Entryの並びを示している。
+
+- ここでのNRPN値はGS Tone Modifyを操作するための意味上の対応であり、GSDからSMFへNRPNイベントを生成しているという意味ではない。
+- upstream/ValleyBellのこの変換箇所は、GSD値をGS Bulk DumpのPartデータ領域へ格納する処理である。
+
+### 49.5 値域・機種差・未検証入力
+
+- SC-55公式表ではCC1/CC2 Controller Numberは`0x00..0x7F`。SC-55STの別資料に見られる`0x00..0x5F`という範囲をSC-55へそのまま適用しない。
+- Chorus/Reverb Send DepthとScale Tuningは公式表上`0x00..0x7F`。
+- Tone Modifyは公式表上`0x0E..0x72`。それ以外の値が機器上でどのように扱われるかは、今回の資料だけでは確定しない。
+- upstream/ValleyBellの対象変換箇所は、これらの値域を検証・クランプせず、入力byteをnibble化またはbyteとしてBulk Dumpへ渡す。
+- したがって、変換コードが値を出力することと、範囲外値がGS音源で有効な設定として受理されることは別である。
+- Scale Tuningの各音の値は同一のcent単位で表されるが、GSD実ファイルにおける非平均律設定の使用例・頻度は未確認。
+- CC1/CC2はController Numberの指定であり、CC1/CC2という名称だけから固定のMIDI CC番号を意味すると解釈しない。GSDの値が割り当て先の番号を指定する。
+
+### 49.6 確認済み事項・未解決事項
+
+- **確認済み:** Roland公式SC-55 Owner's ManualはCC1/CC2、Chorus/Reverb Send Depth、Tone Modify 1..8、Scale Tuning C..Bのパラメータ名・値域・意味を記載する。
+- **確認済み:** Tone Modify 1..8の機能と各NRPN選択値を公式表で照合した。
+- **確認済み:** upstreamはGSD `+0x21..+0x2A`、予約ゼロ領域、`+0x2B..+0x36`、`+0x1F..+0x20`の順にnibble列へ並べ替える。
+- **確認済み:** ValleyBellも同じ入力フィールドを同じGS Bulk Dump byte位置へ配置し、予約領域をゼロにする。
+- **確認済み:** upstreamの224 nibblesとValleyBellの112 bytesは同じデータ量で、対象範囲のbyte配置が一致する。
+- **未解決:** GSD一次仕様書で、これらのoffset定義とController Numberの許容範囲を直接確認できる資料。
+- **未解決:** SC-55とSC-55ST等の機種間でCC1/CC2 Controller Numberの許容値が異なる理由・対象機種差の完全な整理。
+- **未解決:** 実ユーザー作成GSDにおけるScale TuningやTone Modifyの使用例と値の分布。
+- **未解決:** 範囲外値がRecomposer本体・各GS音源でどう扱われるか。
+- **未解決:** Glosa側のGSD Partデータ取り込み・保持・SMF出力との詳細比較。Section 49は上流とValleyBellの制御データ変換の一致確認を中心とし、Glosa製品コードの変更・実行比較は行っていない。
+
+### 49.7 参照資料
+
+- Roland SC-55 Owner's Manual, Part Parameter table: https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf
+- Roland SC-55ST Owner's Manual, Part Parameter table（機種差の参考）: https://cdn.roland.com/assets/media/pdf/SC-55ST_OM.pdf
+- upstream pinned `rcm_ctrl_converter.js`: https://github.com/shingo45endo/rcm2smf/blob/e7970973908ae2e49a64754a61fb1c395279f586/rcm_ctrl_converter.js
+- ValleyBell/MidiConverters pinned `rcp2mid.c`: https://github.com/ValleyBell/MidiConverters/blob/af54e53696698c2f49f205fc9ed9068f1a82306d/rcp2mid.c
+
+### 49.8 作業範囲
+
+- 調査Markdownのみ更新。
+- 製品ソース・テストコード変更なし。
+- テスト実行なし。
