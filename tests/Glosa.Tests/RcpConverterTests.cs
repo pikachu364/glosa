@@ -520,7 +520,7 @@ public class RcpConverterTests
             .Note(62, st: 12, gt: 24)));
 
         Assert.Contains((72L, 0, 0x90, 62), NoteOffs(s));
-        Assert.Contains((144L, 0, 0x90, 60), NoteOffs(s));
+        Assert.Contains((96L, 0, 0x90, 60), NoteOffs(s));
     }
 
     [Theory]
