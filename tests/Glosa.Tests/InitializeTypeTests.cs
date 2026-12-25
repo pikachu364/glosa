@@ -35,12 +35,15 @@ public class InitializeTypeTests
         => Assert.Equal([message], Messages(InitializeType.InitFor(type, [0]), 0));
 
     [Fact]
-    public void Mt32IsTheChannelReset()
+    public void Mt32IsTheChannelResetAndThenAllParameters()
     {
-        ScriptAction reset = Assert.Single(InitializeType.InitFor("MT32", [0]));
+        IReadOnlyList<ScriptAction> init = InitializeType.InitFor("MT32", [0]);
 
-        Assert.Equal(ScriptActionKind.Reset, reset.Kind);
-        Assert.Equal(0, reset.ResetKind);
+        Assert.Equal(
+            [ScriptActionKind.Reset, ScriptActionKind.Message, ScriptActionKind.Wait],
+            init.Select(action => action.Kind));
+        Assert.Equal(0, init[0].ResetKind);
+        Assert.Equal("F0411016127F00000001F7", Convert.ToHexString(init[1].Bytes));
     }
 
     [Fact]
