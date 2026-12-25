@@ -21,6 +21,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Emulation\SoundCanvasTones.txt"
                       LogicalName="Glosa.Core.Emulation.SoundCanvasTones.txt" />
+    <EmbeddedResource Include="Emulation\ToneNames.txt"
+                      LogicalName="Glosa.Core.Emulation.ToneNames.txt" />
   </ItemGroup>
 
   <!-- Strings.resx (English) and its translations; Strings.Designer.cs is generated from it. -->

@@ -83,6 +83,28 @@ public class MainViewModelTests : ConfigFolder
     }
 
     [Fact]
+    public void TheMonitorNamesTonesAsTheOutputModuleDoes()
+    {
+        WithPlayer(model =>
+        {
+            model.SwitchToneMap = true;
+
+            string Named(string use, string target, int part = 0)
+            {
+                model.UseModule = use;
+                model.ApplyEmulation(target);
+                return model.Parts[part].Instrument;
+            }
+
+            Assert.Equal("Piano 1", Named("SC-88PRO", "SC-88PRO"));
+            Assert.Equal("GrandP #", Named("MU100", "MU100"));
+            Assert.Equal("STANDARD 1", Named("SC-88PRO", "SC-88PRO", part: 9));
+            Assert.Equal("STANDARD", Named("SC-88PRO", "SC-55", part: 9));   // on the SC-55 map
+            Assert.Equal("Acoustic Grand Piano", Named("GM", "GM"));
+        });
+    }
+
+    [Fact]
     public void PlayingASongFromAnotherListBringsOnlyThatSongOnScreen()
     {
         string[] songs = Songs(30);

@@ -105,6 +105,9 @@ public sealed class PlayerService : IDisposable
 
     public PanelState Panel => _filter.Panel;
 
+    /// <summary>What the module's parts are on, for the monitor to name.</summary>
+    public ToneTracker Tones => _filter.Tones;
+
     /// <summary>The definition in force, for the module auto-detection to read.</summary>
     public DefDocument? Definition => _definition;
 

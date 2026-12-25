@@ -2051,6 +2051,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             if (_toneMapInForce.Length > 0) Note(string.Format(Strings.ToneMapInForce, _toneMapInForce));
             ShowEmulation();
             OnPropertyChanged(nameof(Panel));
+            NameTones(map is { Maps.Lasting: true } voice ? voice.Map : null);
             // The emulation layer is a new one, and the panel with it.
             Parts.Clear();
             BuildParts();
@@ -2063,6 +2064,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Note(string.Format(Strings.NoteEmulation, UseModule, module, _player.EmulationLabel));
         if (_player.InitCut) Note(Strings.NoteInitCut);
         OnPropertyChanged(nameof(Panel));
+        NameTones();
         // The panel is a new object, so the monitor's rows are pointing at the old one.
         Parts.Clear();
         BuildParts();
@@ -2743,6 +2745,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private int _tick;
 
+    /// <summary>Has the monitor call the tones what the output module does.</summary>
+    /// <param name="voiceMap">The Voice Map an MU was put on, or null when it was left on its own.</param>
+    private void NameTones(byte? voiceMap = null)
+    {
+        string? type = _define.InitializeTypeOf(UseModule);
+        bool gs = string.Equals(type, InitializeType.GS, StringComparison.OrdinalIgnoreCase);
+        byte own = ToneMap.Of(UseModule, type)?.Native ?? 0;
+        _player.Tones.Use(ToneNames.Of(UseModule), gs, voiceMap ?? own);
+    }
+
     /// <summary>
     /// Gives the monitor a row per part on every port the loaded song reaches.
     /// </summary>
@@ -2759,7 +2771,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Parts.Clear();
         for (int port = 0; port < ports; port++)
             for (int channel = 0; channel < 16; channel++)
-                Parts.Add(new PartRowViewModel(port, channel, Panel.Part(port, channel)));
+                Parts.Add(new PartRowViewModel(port, channel, Panel.Part(port, channel), _player.Tones));
     }
 
     /// <summary>

@@ -9,12 +9,14 @@ namespace Glosa.App.ViewModels;
 public sealed partial class PartRowViewModel : ViewModelBase
 {
     private readonly DisplayPart _part;
+    private readonly ToneTracker _tones;
 
-    public PartRowViewModel(int port, int channel, DisplayPart part)
+    public PartRowViewModel(int port, int channel, DisplayPart part, ToneTracker tones)
     {
         Port = port;
         Channel = channel;
         _part = part;
+        _tones = tones;
         Refresh();
     }
 
@@ -64,8 +66,9 @@ public sealed partial class PartRowViewModel : ViewModelBase
 
     public void Refresh()
     {
-        Instrument = GeneralMidi.PartLabel(_part.BankMsb, _part.BankLsb, _part.Program,
-                                           _part.Rhythm);
+        // The module's own name for what it is playing, or General MIDI's for what the song asks.
+        Instrument = _tones.Label(Port, Channel)
+            ?? GeneralMidi.PartLabel(_part.BankMsb, _part.BankLsb, _part.Program, _part.Rhythm);
         Volume = _part.Volume;
         Pan = _part.Panpot;
         Expression = _part.Expression;
