@@ -9,6 +9,10 @@ public class SequencerTests
     private sealed class RecordingSink : IEventSink
     {
         private readonly Stopwatch _clock = Stopwatch.StartNew();
+
+        /// <summary>The time now, on the clock the messages are stamped with.</summary>
+        public double NowMs => _clock.Elapsed.TotalMilliseconds;
+
         public List<(uint Packed, int Port, double Ms)> Shorts { get; } = [];
         public List<(byte[] Data, int Port)> Longs { get; } = [];
 
@@ -106,12 +110,14 @@ public class SequencerTests
 
         var done = new ManualResetEventSlim();
         seq.Finished += () => done.Set();
+        double start = sink.NowMs;
         seq.Play();
         Assert.True(done.Wait(TimeSpan.FromSeconds(5)));
 
-        double first = sink.Shorts[0].Ms;
-        double second = sink.Shorts[1].Ms - first;
-        double third = sink.Shorts[2].Ms - first;
+        // From the start of playback, which is what the schedule counts from: the first event
+        // can come late on a busy machine, and the ones after it do not wait for it.
+        double second = sink.Shorts[1].Ms - start;
+        double third = sink.Shorts[2].Ms - start;
 
         // Generous bounds: CI machines are noisy, but a broken clock would be far off.
         Assert.InRange(second, 150, 320);
