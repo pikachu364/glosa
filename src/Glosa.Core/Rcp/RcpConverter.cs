@@ -196,7 +196,7 @@ public static class RcpConverter
     {
         public const int UserExclusive0 = 0x90, UserExclusive7 = 0x97;
         public const int TrackExclusive = 0x98, ExternalCommand = 0x99;
-        public const int YamahaBase = 0xD0, YamahaDevice = 0xD1, YamahaParameter = 0xD2, XgParameter = 0xD3;
+        public const int YamahaBase = 0xD0, YamahaParameter = 0xD1, YamahaDevice = 0xD2, XgParameter = 0xD3;
         public const int Mks7 = 0xDC;
         public const int RolandBase = 0xDD, RolandParameter = 0xDE, RolandDevice = 0xDF;
         public const int BankProgramLsb = 0xE1, BankProgram = 0xE2;
@@ -387,11 +387,36 @@ public static class RcpConverter
         private long _longest;
 
         /// <summary>
-        /// Whether the tracks use more than one port. A <c>[ch]</c> in an exclusive then
-        /// stands for the 0-31 number rather than the part within the port.
+        /// Whether the song uses both ports. One that keeps to a single port, whichever it
+        /// is, is written for the first and names no port at all.
         /// </summary>
-        private readonly bool _spread =
-            song.Tracks.Select(t => t.MidiCh >= 0 ? t.MidiCh / 16 : 0).Distinct().Count() > 1;
+        private readonly bool _spread = UsesBothPorts(song.Tracks);
+
+        private static bool UsesBothPorts(List<Track> tracks)
+        {
+            bool first = false, second = false;
+            void Use(int midiCh)
+            {
+                if (midiCh is >= 0 and < 16) first = true;
+                else if (midiCh is >= 16 and < 32) second = true;
+            }
+
+            foreach (Track track in tracks)
+            {
+                if ((track.Mode & 0x01) != 0 || track.Events.Count == 0
+                                             || IsEnd(track.Events[0].Cmd)) continue;
+                Use(track.MidiCh);
+                foreach (Event e in track.Events)
+                {
+                    if (e.Cmd == Cmd.TrackEnd) break;
+                    if (e.Cmd == Cmd.MidiChannel) Use(e.Gt - 1);
+                }
+            }
+            return first && second;
+        }
+
+        /// <summary>An end mark. A few files end their tracks with FF instead of FE.</summary>
+        private static bool IsEnd(int cmd) => cmd is Cmd.TrackEnd or 0xFF;
 
         public byte[] Build(ReadOnlySpan<byte> file)
         {
@@ -417,7 +442,8 @@ public static class RcpConverter
                 Unroll(file, track.Events, song.EventLength, endless, ref steps, unrolled);
 
                 // A muted track, and one holding nothing but its end mark, stay out.
-                if ((track.Mode & 0x01) != 0 || unrolled.Events.Count <= 1) continue;
+                if ((track.Mode & 0x01) != 0 || unrolled.Events.Count == 0
+                                             || IsEnd(unrolled.Events[0].Cmd)) continue;
 
                 smf.Clear();
                 Convert(track, unrolled, smf);
@@ -455,7 +481,7 @@ public static class RcpConverter
         {
             int midiCh = track.MidiCh;
             int channel = midiCh >= 0 ? midiCh % 16 : -1;
-            int port = midiCh >= 0 ? midiCh / 16 : 0;
+            int port = _spread && midiCh >= 0 ? midiCh / 16 : 0;
             int keyShift = (track.KeyShift & 0x80) != 0
                 ? 0
                 : song.PlayBias + track.KeyShift - (track.KeyShift >= 0x40 ? 0x80 : 0);
@@ -488,7 +514,7 @@ public static class RcpConverter
 
                 if (e.Cmd < 0x80)
                 {
-                    if (channel >= 0 && gt > 0 && vel is > 0 and < 0x80)
+                    if (channel >= 0 && gt > 0 && (vel & 0x7F) > 0)
                     {
                         int note = e.Cmd + keyShift;
                         if (note is >= 0 and < 128)
@@ -497,7 +523,7 @@ public static class RcpConverter
                             // is sounding somewhere else, which is another note.
                             if (gates[note] >= 0 && (gateChannels[note] != channel || gatePorts[note] != port))
                                 NoteOff(now, note);
-                            if (gates[note] < 0) smf.Short(now, 0x90 | channel, note, vel);
+                            if (gates[note] < 0) smf.Short(now, 0x90 | channel, note, vel & 0x7F);
                             gates[note] = gt;
                             gateChannels[note] = channel;
                             gatePorts[note] = port;
@@ -506,20 +532,23 @@ public static class RcpConverter
                 }
                 else
                 {
+                    // A track with no channel sends nothing, exclusives included. A value past
+                    // seven bits is cut down to them in the plain channel messages, and drops
+                    // a program change or an exclusive.
                     bool on = channel >= 0;
                     switch (e.Cmd)
                     {
                         case Cmd.Control:
-                            if (on && Seven(gt, vel)) smf.Short(now, 0xB0 | channel, gt, vel);
+                            if (on) smf.Short(now, 0xB0 | channel, gt & 0x7F, vel & 0x7F);
                             break;
                         case Cmd.PitchBend:
-                            if (on && Seven(gt, vel)) smf.Short(now, 0xE0 | channel, gt, vel);
+                            if (on) smf.Short(now, 0xE0 | channel, gt & 0x7F, vel & 0x7F);
                             break;
                         case Cmd.ChannelPressure:
-                            if (on && Seven(gt)) smf.Short(now, 0xD0 | channel, gt);
+                            if (on) smf.Short(now, 0xD0 | channel, gt & 0x7F);
                             break;
                         case Cmd.KeyPressure:
-                            if (on && Seven(gt, vel)) smf.Short(now, 0xA0 | channel, gt, vel);
+                            if (on) smf.Short(now, 0xA0 | channel, Fold((gt & 0x7F) + keyShift), vel & 0x7F);
                             break;
                         case Cmd.Program:
                             if (on && Seven(gt)) smf.Short(now, 0xC0 | channel, gt);
@@ -527,29 +556,32 @@ public static class RcpConverter
                         case Cmd.BankProgram or Cmd.BankProgramLsb:
                             if (on && Seven(gt, vel))
                             {
-                                smf.Short(now, 0xB0 | channel, e.Cmd == Cmd.BankProgram ? 0 : 32, vel);
+                                // Both halves of the bank; the one not given is zero.
+                                bool msb = e.Cmd == Cmd.BankProgram;
+                                smf.Short(now, 0xB0 | channel, 0, msb ? vel : 0);
+                                smf.Short(now, 0xB0 | channel, 32, msb ? 0 : vel);
                                 smf.Short(now, 0xC0 | channel, gt);
                             }
                             break;
 
                         case >= Cmd.UserExclusive0 and <= Cmd.UserExclusive7:
-                            if (Seven(gt, vel))
+                            if (on && Seven(gt, vel))
                                 Exclusive(smf, now, song.UserExclusive[e.Cmd - Cmd.UserExclusive0],
-                                          _spread ? midiCh : channel, gt, vel);
+                                          channel, gt, vel);
                             break;
                         case Cmd.TrackExclusive:
-                            if (Seven(gt, vel) && e.DataLength > 0)
-                                Exclusive(smf, now, unrolled.DataOf(e), _spread ? midiCh : channel, gt, vel);
+                            if (on && Seven(gt, vel) && e.DataLength > 0)
+                                Exclusive(smf, now, unrolled.DataOf(e), channel, gt, vel);
                             break;
 
                         case Cmd.RolandBase:
-                            if (Seven(gt, vel)) rolandBase = (gt, vel);
+                            if (on && Seven(gt, vel)) rolandBase = (gt, vel);
                             break;
                         case Cmd.RolandDevice:
-                            if (Seven(gt, vel)) rolandDevice = (gt, vel);
+                            if (on && Seven(gt, vel)) rolandDevice = (gt, vel);
                             break;
                         case Cmd.RolandParameter:
-                            if (Seven(gt, vel))
+                            if (on && Seven(gt, vel))
                             {
                                 // Until told otherwise, an MT-32 at its usual address.
                                 var (dev, model) = rolandDevice ?? (0x10, 0x16);
@@ -560,13 +592,13 @@ public static class RcpConverter
                             }
                             break;
                         case Cmd.YamahaBase:
-                            if (Seven(gt, vel)) yamahaBase = (gt, vel);
+                            if (on && Seven(gt, vel)) yamahaBase = (gt, vel);
                             break;
                         case Cmd.YamahaDevice:
-                            if (Seven(gt, vel)) yamahaDevice = (gt, vel);
+                            if (on && Seven(gt, vel)) yamahaDevice = (gt, vel);
                             break;
                         case Cmd.YamahaParameter:
-                            if (Seven(gt, vel))
+                            if (on && Seven(gt, vel))
                             {
                                 var (dev, model) = yamahaDevice ?? (0x10, 0x4C);
                                 var (h, m) = yamahaBase ?? (0x00, 0x00);
@@ -576,7 +608,7 @@ public static class RcpConverter
                             }
                             break;
                         case Cmd.XgParameter:
-                            if (Seven(gt, vel))
+                            if (on && Seven(gt, vel))
                             {
                                 var (dev, model) = yamahaDevice ?? (0x10, 0x4C);
                                 var (h, m) = yamahaBase ?? (0x00, 0x00);
@@ -595,13 +627,13 @@ public static class RcpConverter
                                 int oldPort = port;
                                 midiCh = gt - 1;
                                 channel = midiCh >= 0 ? midiCh % 16 : -1;
-                                if (midiCh >= 0) port = midiCh / 16;
+                                if (_spread && midiCh >= 0) port = midiCh / 16;
                                 if (port != oldPort) smf.Meta(now, 0x21, [(byte)port]);
                             }
                             break;
 
                         case Cmd.Tempo:
-                            if (gt > 0) _tempoChanges[now] = (gt, vel);
+                            if (gt > 0) _tempoChanges[Math.Max(0, now)] = (gt, vel);
                             break;
 
                         case Cmd.Comment:
@@ -624,8 +656,8 @@ public static class RcpConverter
                             break;
 
                         default:
-                            // Nothing Recomposer defines: no time passes on it either.
-                            st = 0;
+                            // Nothing Recomposer defines. Below F0 its step still passes.
+                            if (e.Cmd >= 0xF0) st = 0;
                             break;
                     }
                 }
@@ -642,7 +674,13 @@ public static class RcpConverter
                 now += st;
             }
 
-            now = Math.Max(0, now);
+            // A track with no end mark leaves its last notes sounding; they end as they would
+            // have at the mark.
+            int tail = Math.Max(0, gates.Max());
+            for (int note = 0; note < 128; note++)
+                if (gates[note] >= 0) NoteOff(now + gates[note], note);
+
+            now = Math.Max(0, now + tail);
             smf.Meta(now, 0x2F, []);
             _longest = Math.Max(_longest, now);
         }
@@ -780,6 +818,14 @@ public static class RcpConverter
             case 0xCF: smf.SysEx(tick, [0xF0, 0x43, y, 0x1A, g, v, 0xF7]); break;                       // TX802 PCED
             case Cmd.Mks7: smf.SysEx(tick, [0xF0, 0x41, 0x32, c, g, v, 0xF7]); break;
         }
+    }
+
+    /// <summary>Brings a key past either end of the range back into it by octaves.</summary>
+    private static int Fold(int note)
+    {
+        while (note < 0) note += 12;
+        while (note > 0x7F) note -= 12;
+        return note;
     }
 
     private static bool Seven(params ReadOnlySpan<int> values)
