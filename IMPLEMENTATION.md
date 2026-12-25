@@ -710,7 +710,7 @@ SkiaSharp の Windows 版のものだけで 100 MB ある。deps.json にはネ�
 - `install.cmd` はプログラムを動かさず、HKCU（このユーザーだけ）に登録する。管理者は要らない。
   はじめに登録する内容を示し、登録するかを `[y/N]` で聞く（既定はしない）。
   先に `uninstall.ps1 -RegistrationsOnly`（登録を消すだけで、何も聞かず何も表示しない）を実行するので、フォルダを移動したあとにもう一度実行すれば、そのまま入れ直しになる。
-  - 種類ごとの ProgID（`Glosa.MIDI`・`Glosa.RMI`・`Glosa.RCP`）を作り、拡張子の `OpenWithProgids` に足す。拡張子の既定の値と、利用者が選んだ既定（UserChoice）には触れない。Windows は既定を利用者に選ばせる作りで、Glosa は候補に並ぶだけ。
+  - 種類ごとの ProgID（`Glosa.MIDI`・`Glosa.RMI`・`Glosa.RCP`・`Glosa.SNG`）を作り、拡張子の `OpenWithProgids` に足す。拡張子の既定の値と、利用者が選んだ既定（UserChoice）には触れない。Windows は既定を利用者に選ばせる作りで、Glosa は候補に並ぶだけ。
   - `Applications\glosa.exe`（「プログラムから開く」に出る名前と `SupportedTypes`）、`RegisteredApplications` と `Software\Glosa\Capabilities`（設定の「既定のアプリ」の一覧）、スタートメニューのショートカット。
   - 開くコマンドは `"glosa.exe" "%1"`。複数のファイルを選んで開くと、Explorer はファイルの数だけ起動し、`SingleInstance` が起動中の Glosa に順に渡す。1 回の起動にまとめる静的な方法（`MultiSelectModel`、`.exe` の DropTarget）は試したが使えなかった。
 - **書庫（LZH・ZIP）は登録しない。** ZIP は Explorer 自身の圧縮フォルダで、「開ける」を言う手段が「プログラムから開く」への登録しかなく、書庫を開く道具のように並んでしまう。
@@ -722,13 +722,14 @@ SkiaSharp の Windows 版のものだけで 100 MB ある。deps.json にはネ�
 ### macOS のアプリのバンドル
 
 - `Info.plist` の書類の種類が、Finder で「このアプリケーションで開く」に Glosa を出す。
-  MIDI はシステムが型を持っているのでそれを使い、RCP・RMI・LZH は型を宣言する。
+  MIDI はシステムが型を持っているのでそれを使い、RCP・RMI・SNG・LZH は型を宣言する。
   書庫とフォルダは「代わりに開けるもの」（`Alternate`）で、ZIP の既定のアプリにはならない。
+  SNG も `Alternate` にする。`.sng` はほかのソフトも別の形式に使う拡張子なので。
 - 公証（notarization）はしていない。Developer ID で署名するなら `codesign` の署名者を替え、Hardened Runtime と `notarytool` を足す。
 
 ### Linux の `install.sh`・`uninstall.sh`
 
-- `install.sh` はホームの中だけに書く。アプリケーションの一覧（デスクトップエントリー）、アイコン、システムが知らない書類の種類（RMI・RCP）を登録し、ファイルマネージャの「別のアプリケーションで開く」に Glosa を出す。
+- `install.sh` はホームの中だけに書く。アプリケーションの一覧（デスクトップエントリー）、アイコン、システムが知らない書類の種類（RMI・RCP・SNG）を登録し、ファイルマネージャの「別のアプリケーションで開く」に Glosa を出す。
   アイコンは `tools/icon/` の SVG をそのまま使い、小さいサイズには `glosa-small.svg` を使う。
   はじめに登録する内容を示し、登録するかを `[y/N]` で聞く（既定はしない）。
   先に `uninstall.sh --registrations-only`（登録を消すだけで、何も聞かず何も表示しない）を実行するので、フォルダを移動したあとにもう一度実行すれば、そのまま入れ直しになる。

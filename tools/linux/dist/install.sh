@@ -32,13 +32,13 @@ fi
 say "This registers Glosa ($here/glosa) for this user, in $data:
   - an entry in the list of applications (applications/glosa.desktop)
   - its icon (icons/hicolor)
-  - \"Open With\" for MIDI and RCP files, with the RMI and RCP file types (mime/packages/glosa.xml)
+  - \"Open With\" for MIDI, RCP and SNG files, with the RMI, RCP and SNG file types (mime/packages/glosa.xml)
 The program stays in this folder. The app these files open with when double-clicked (the
 default app) is not changed. Anything an earlier install registered is taken away first." \
 "Glosa（$here/glosa）を、このユーザーに次のとおり登録します（$data の中）。
   - アプリケーションの一覧（applications/glosa.desktop）
   - アイコン（icons/hicolor）
-  - MIDI・RCP ファイルの「別のアプリケーションで開く」と、RMI・RCP のファイルの種類（mime/packages/glosa.xml）
+  - MIDI・RCP・SNG ファイルの「別のアプリケーションで開く」と、RMI・RCP・SNG のファイルの種類（mime/packages/glosa.xml）
 プログラムはこのフォルダから動かしません。ダブルクリックでこれらのファイルを開くアプリ
 （既定のアプリ）は変えません。
 前に登録したものがあれば、先に外します。"
@@ -68,8 +68,8 @@ Exec="$exec_path" %F
 Icon=glosa
 Terminal=false
 Categories=AudioVideo;Audio;Player;Midi;
-Keywords=MIDI;SMF;RCP;
-MimeType=audio/midi;audio/x-midi;audio/x-rmi;application/x-recomposer;
+Keywords=MIDI;SMF;RCP;SNG;
+MimeType=audio/midi;audio/x-midi;audio/x-rmi;application/x-recomposer;application/x-ballade-sng;
 StartupWMClass=glosa
 EOF
 

@@ -14,6 +14,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
 - **Plays the common file formats**
   - Standard MIDI Files (`.mid` `.midi` `.rmi`)
   - Recomposer files (`.rcp` `.r36` `.g18` `.g36`)
+  - Ballade files (`.sng`)
   - Songs inside ZIP and LZH archives, played as they are, without unpacking
 - **Target module detection** — Tells which module a song was written for (its target module) from the file name, song title, folder path and attached text.
   Which of these are used, and in what order, is chosen in Preferences. When the names give no answer, the song's MIDI data is looked at too.
@@ -58,7 +59,7 @@ No .NET runtime is needed (the release carries its own).
 The releases are on the GitHub releases page.
 
 - **Windows** — Unpack `glosa-<version>-win-x64.zip` (`win-arm64` for ARM) anywhere you like, and run `glosa.exe` inside.
-  Running `install.cmd` inside puts Glosa in the Start menu, and lets Glosa be chosen under "Open with" for MIDI and RCP files.
+  Running `install.cmd` inside puts Glosa in the Start menu, and lets Glosa be chosen under "Open with" for MIDI, RCP and SNG files.
   The program stays where it is; only the registrations are made (no administrator rights are needed). If you move the folder, run `install.cmd` again.
   To uninstall, remove the registrations with `uninstall.cmd`, then delete the folder.
   - As it is not signed, the first time it is run Windows says it protected your PC. Press **More info**, then **Run anyway**. If `install.cmd` shows a security warning, press **Run** there too. Ticking "Unblock" in the zip file's properties before unpacking it keeps both from appearing.

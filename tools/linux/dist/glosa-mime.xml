@@ -17,4 +17,9 @@
     <glob pattern="*.g18"/>
     <glob pattern="*.g36"/>
   </mime-type>
+  <mime-type type="application/x-ballade-sng">
+    <comment>Ballade song</comment>
+    <comment xml:lang="ja">Ballade の曲</comment>
+    <glob pattern="*.sng"/>
+  </mime-type>
 </mime-info>
