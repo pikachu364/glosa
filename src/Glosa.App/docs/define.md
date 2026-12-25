@@ -68,7 +68,7 @@ module before each song" turned off.
 | `GS` | GS Reset |
 | `SC88` | GS Reset, and the system mode setting of the SC-88 and later |
 | `XG` | XG System On |
-| `MT32` | Reset All Controllers on every channel |
+| `MT32` | Reset All Controllers on every channel, then the MT-32 family's All Parameters Reset |
 
 ## nameDetection
 

@@ -22,6 +22,8 @@ public static class InitializeType
     private static readonly byte[] SystemModeSet1 =
         [0xF0, 0x41, 0x10, 0x42, 0x12, 0x00, 0x00, 0x7F, 0x00, 0x01, 0xF7];
     private static readonly byte[] XgSystemOn = [0xF0, 0x43, 0x10, 0x4C, 0x00, 0x00, 0x7E, 0x00, 0xF7];
+    private static readonly byte[] LaReset =
+        [0xF0, 0x41, 0x10, 0x16, 0x12, 0x7F, 0x00, 0x00, 0x00, 0x01, 0xF7];
 
     /// <summary>
     /// What resets a module the <paramref name="type"/> way on each of <paramref name="ports"/>.
@@ -58,6 +60,10 @@ public static class InitializeType
                 break;
             case MT32:
                 foreach (int port in ports) actions.Add(ScriptAction.Reset((ScriptPort)port, 0));
+                // "All parameters reset", the only reset these machines know. A song may have
+                // moved parts to other channels or switched them off, which controllers do not
+                // undo. It goes last, so that it leaves the machine as it is when switched on.
+                Send(LaReset);
                 break;
         }
 
