@@ -110,8 +110,8 @@ SOFTWARE.
 
 ## tone-browser
 
-`src/Glosa.Core/Emulation/SoundCanvasTones.txt` is generated from tone-browser's per-model
-JSON.
+`src/Glosa.Core/Emulation/SoundCanvasTones.txt` and `src/Glosa.Core/Emulation/ToneNames.txt`
+are generated from tone-browser's per-model JSON.
 
 <https://github.com/shingo45endo/tone-browser>
 

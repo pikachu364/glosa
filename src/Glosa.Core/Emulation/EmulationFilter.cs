@@ -12,16 +12,16 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
     private static readonly byte[] ChannelToGsBlock =
         [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 10, 11, 12, 13, 14, 15];
 
-    private readonly IEventSink _output;
+    private readonly ToneTracker _output;
     private readonly SysExInterpreter _sysEx;
 
     public EmulationFilter(IEventSink output, EmulationSettings settings,
                            PatchMapSet patches, PanelState? panel = null)
     {
-        _output = output;
         Settings = settings;
         Patches = patches;
         Panel = panel ?? new PanelState(settings.DrumTrack);
+        _output = new ToneTracker(output, Panel, (byte)settings.MapSelect);
         Parts = new PartStateTable(settings.DrumTrack);
         _sysEx = new SysExInterpreter(this);
     }
@@ -33,6 +33,9 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
     public PanelState Panel { get; }
 
     public PartStateTable Parts { get; }
+
+    /// <summary>What the module's parts are on, from what is sent to it.</summary>
+    public ToneTracker Tones => _output;
 
     /// <summary>Scales CC#7. 127 leaves volume alone.</summary>
     public int MasterVolume { get; set; } = 127;
@@ -96,6 +99,7 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
     {
         Parts.Reset();
         Panel.Reset();
+        _output.Reset();
     }
 
     /// <summary>Emits a message that the filter itself generated, bypassing conversion.</summary>
