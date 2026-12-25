@@ -29,14 +29,14 @@ if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
 Say @"
 This registers Glosa ($exe) for this user:
   - a shortcut in the Start menu
-  - "Open with" for MIDI and RCP files (.mid .midi .rmi .rcp .r36 .g18 .g36)
+  - "Open with" for MIDI, RCP and SNG files (.mid .midi .rmi .rcp .r36 .g18 .g36 .sng)
   - the list of apps in Settings > Apps > Default apps
 The program stays in this folder. The app these files open with when double-clicked (the
 default app) is not changed. Anything an earlier install registered is taken away first.
 "@ @"
 Glosa（$exe）を、このユーザーに次のとおり登録します。
   - スタートメニューのショートカット
-  - MIDI・RCP ファイル（.mid .midi .rmi .rcp .r36 .g18 .g36）の「プログラムから開く」
+  - MIDI・RCP・SNG ファイル（.mid .midi .rmi .rcp .r36 .g18 .g36 .sng）の「プログラムから開く」
   - 設定の「既定のアプリ」の一覧
 プログラムはこのフォルダから動かしません。ダブルクリックでこれらのファイルを開くアプリ
 （既定のアプリ）は変えません。
@@ -55,6 +55,7 @@ $types = @(
     @{ Id = 'Glosa.MIDI'; En = 'MIDI Sequence'; Ja = 'MIDI シーケンス'; Extensions = '.mid', '.midi' }
     @{ Id = 'Glosa.RMI'; En = 'RIFF MIDI File'; Ja = 'RIFF MIDI ファイル'; Extensions = , '.rmi' }
     @{ Id = 'Glosa.RCP'; En = 'RCP Song'; Ja = 'レコンポーザの曲'; Extensions = '.rcp', '.r36', '.g18', '.g36' }
+    @{ Id = 'Glosa.SNG'; En = 'Ballade Song'; Ja = 'Ballade の曲'; Extensions = , '.sng' }
 )
 
 $command = "`"$exe`" `"%1`""
@@ -116,6 +117,6 @@ public static extern void SHChangeNotify(int eventId, uint flags, System.IntPtr 
 }
 [Glosa.Shell]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)   # SHCNE_ASSOCCHANGED
 
-Say 'Glosa is now in the Start menu and in "Open with" for MIDI and RCP files. If you move this folder, run install.cmd again.' `
-    'Glosa をスタートメニューと、MIDI・RCP ファイルの「プログラムから開く」に登録しました。このフォルダを移動したら、もう一度 install.cmd を実行してください。'
+Say 'Glosa is now in the Start menu and in "Open with" for MIDI, RCP and SNG files. If you move this folder, run install.cmd again.' `
+    'Glosa をスタートメニューと、MIDI・RCP・SNG ファイルの「プログラムから開く」に登録しました。このフォルダを移動したら、もう一度 install.cmd を実行してください。'
 Finish 0
