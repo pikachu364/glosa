@@ -234,6 +234,9 @@ public sealed class AppSettings
     /// <summary>The colours of the keyboards in the monitor.</summary>
     public KeyboardLook KeyboardLook { get; set; }
 
+    /// <summary>The colours of the display on the main window.</summary>
+    public LcdLook LcdLook { get; set; }
+
     /// <summary>
     /// With no DEF, whether the output module is reset before each song, as define.yaml's
     /// initializeType says.

@@ -182,6 +182,13 @@
                                   SelectedValueBinding="{ReflectionBinding Value}"
                                   SelectedValue="{Binding KeyboardLook}" />
                     </StackPanel>
+                    <StackPanel Classes="row" Margin="0,6,0,0">
+                        <TextBlock Classes="label" Text="{x:Static l:Strings.SettingsLcd}" />
+                        <ComboBox Width="140" ItemsSource="{Binding LcdLooks}"
+                                  AutomationProperties.Name="{x:Static l:Strings.SettingsLcd}"
+                                  SelectedValueBinding="{ReflectionBinding Value}"
+                                  SelectedValue="{Binding LcdLook}" />
+                    </StackPanel>
                 </StackPanel>
             </HeaderedContentControl>
 

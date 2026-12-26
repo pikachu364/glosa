@@ -5,14 +5,27 @@ using Glosa.Core.Emulation;
 
 namespace Glosa.App.Controls;
 
+/// <summary>The colours the display can be shown in; the theme has them.</summary>
+public enum LcdLook
+{
+    /// <summary>Bright dots on black, to go with the player's dark windows.</summary>
+    Standard,
+
+    /// <summary>Dark dots on a lit orange panel.</summary>
+    Orange,
+
+    /// <summary>Dark dots on a lit yellow-green panel.</summary>
+    Green,
+}
+
 /// <summary>
 /// Draws the emulated module display: a text line with the 16x16 dot matrix under it, both
 /// the same width.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The three colours are the theme's, not the module's, and the panel is inverted: a lit
-/// dot is the bright one.
+/// The three colours are the theme's, by <see cref="Look"/>. In the standard ones the panel is
+/// inverted: a lit dot is the bright one.
 /// </para>
 /// <para>
 /// The text is dots as well: characters come out of <see cref="LcdFont"/>, and the cells
@@ -99,6 +112,10 @@ public sealed class LcdPanel : Control
     public static readonly StyledProperty<IBrush?> UnlitBrushProperty =
         AvaloniaProperty.Register<LcdPanel, IBrush?>(nameof(UnlitBrush));
 
+    /// <summary>Which of the theme's colours to use.</summary>
+    public static readonly StyledProperty<LcdLook> LookProperty =
+        AvaloniaProperty.Register<LcdPanel, LcdLook>(nameof(Look));
+
     /// <summary>Bumped by the owner when the panel state has moved on.</summary>
     public static readonly StyledProperty<int> RevisionProperty =
         AvaloniaProperty.Register<LcdPanel, int>(nameof(Revision));
@@ -143,6 +160,12 @@ public sealed class LcdPanel : Control
     {
         get => GetValue(UnlitBrushProperty);
         set => SetValue(UnlitBrushProperty, value);
+    }
+
+    public LcdLook Look
+    {
+        get => GetValue(LookProperty);
+        set => SetValue(LookProperty, value);
     }
 
     public int Revision

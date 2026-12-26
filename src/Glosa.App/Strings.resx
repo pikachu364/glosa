@@ -386,6 +386,15 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="LcdEnlarge" xml:space="preserve">
     <value>Enlarge</value>
   </data>
+  <data name="LcdGreen" xml:space="preserve">
+    <value>Green</value>
+  </data>
+  <data name="LcdOrange" xml:space="preserve">
+    <value>Orange</value>
+  </data>
+  <data name="LcdStandard" xml:space="preserve">
+    <value>Standard</value>
+  </data>
   <data name="MenuAbout" xml:space="preserve">
     <value>About Glosa...</value>
   </data>
@@ -937,6 +946,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="SettingsLanguage" xml:space="preserve">
     <value>Language</value>
+  </data>
+  <data name="SettingsLcd" xml:space="preserve">
+    <value>LCD panel color</value>
   </data>
   <data name="SettingsLoopCount" xml:space="preserve">
     <value>Endless loop repeats</value>

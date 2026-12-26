@@ -158,6 +158,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SwitchToneMap = saved.SwitchToneMap;
         UseMediaKeys = saved.UseMediaKeys;
         KeyboardLook = saved.KeyboardLook;
+        LcdLook = saved.LcdLook;
         Language = Languages.Find(saved.Language);
         Order = saved.Order;
         Repeat = saved.Repeat;
@@ -263,6 +264,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.DetectFromData = DetectionSources.Any(s => s.Source is null && s.Enabled);
         _settings.UseMediaKeys = UseMediaKeys;
         _settings.KeyboardLook = KeyboardLook;
+        _settings.LcdLook = LcdLook;
         _settings.Language = Language.Code;
         _settings.ScanLength = ScanLength;
         _settings.TrimTitles = TrimTitles;
@@ -583,6 +585,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<Choice> MatchPositions { get; } = Choices(Enum.GetValues<MatchPosition>());
 
     public IReadOnlyList<Choice> KeyboardLooks { get; } = Choices(Enum.GetValues<KeyboardLook>());
+
+    public IReadOnlyList<Choice> LcdLooks { get; } = Choices(Enum.GetValues<LcdLook>());
 
     public IReadOnlyList<LanguageChoice> LanguageChoices => Languages.All;
 
@@ -940,6 +944,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>The colours of the keyboards in the monitor. Taken up at once.</summary>
     [ObservableProperty]
     public partial KeyboardLook KeyboardLook { get; set; }
+
+    /// <summary>The colours of the display.</summary>
+    [ObservableProperty]
+    public partial LcdLook LcdLook { get; set; }
 
     /// <summary>
     /// The language to show the player in, taken up at the next start: the windows are

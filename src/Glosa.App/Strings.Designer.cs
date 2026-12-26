@@ -1092,6 +1092,33 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Green.
+        /// </summary>
+        public static string LcdGreen {
+            get {
+                return ResourceManager.GetString("LcdGreen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Orange.
+        /// </summary>
+        public static string LcdOrange {
+            get {
+                return ResourceManager.GetString("LcdOrange", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Standard.
+        /// </summary>
+        public static string LcdStandard {
+            get {
+                return ResourceManager.GetString("LcdStandard", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to About Glosa....
         /// </summary>
         public static string MenuAbout {
@@ -2744,6 +2771,15 @@ namespace Glosa.App {
         public static string SettingsLanguage {
             get {
                 return ResourceManager.GetString("SettingsLanguage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to LCD panel color.
+        /// </summary>
+        public static string SettingsLcd {
+            get {
+                return ResourceManager.GetString("SettingsLcd", resourceCulture);
             }
         }
         
