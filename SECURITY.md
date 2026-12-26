@@ -2,6 +2,9 @@
 
 English | [日本語](#セキュリティについて)
 
+This is an unofficial version based on [Glosa by hsshss](https://github.com/hsshss/glosa).
+Please report problems in this version here, not to the original project.
+
 ## Supported versions
 
 Security fixes are made for the latest release only.
@@ -25,6 +28,9 @@ Glosa is developed by one person, so a reply may take some time.
 ---
 
 # セキュリティについて
+
+[hsshss さんの Glosa](https://github.com/hsshss/glosa) をもとにした非公式版です。
+この版の問題は、元の Glosa ではなく、こちらに報告してください。
 
 ## 対象のバージョン
 
