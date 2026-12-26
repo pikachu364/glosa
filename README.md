@@ -5,6 +5,11 @@ English | [日本語](README.ja.md)
 A MIDI player that tells which sound module each song was written for (its target module) and switches port maps to suit it.  
 It also emulates one module on another, using TMIDI Player's definition files.
 
+> [!NOTE]
+> This is an **unofficial version** of [Glosa by hsshss](https://github.com/hsshss/glosa) with features of its own added.
+> The main ones are playing Ballade (`.sng`) files, showing lyrics, pictures and documents, and black and white keys in the monitor.
+> Please report problems in this version [here](https://github.com/pikachu364/glosa/issues), not to the original project.
+
 ![The main window: the playlist shows the target module detected for each song, and the LCD panel shows the song's text and dot picture](images/main-window.png)
 
 ## Features
