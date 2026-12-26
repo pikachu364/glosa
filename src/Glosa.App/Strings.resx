@@ -338,6 +338,15 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="DeviceMissing" xml:space="preserve">
     <value>{0} (not found)</value>
   </data>
+  <data name="DocumentChoose" xml:space="preserve">
+    <value>Document to show</value>
+  </data>
+  <data name="DocumentNothing" xml:space="preserve">
+    <value>Shows the documents that come with a song when it plays.</value>
+  </data>
+  <data name="DocumentUnreadable" xml:space="preserve">
+    <value>{0} cannot be shown: {1}</value>
+  </data>
   <data name="ExportM3u" xml:space="preserve">
     <value>Export as M3U</value>
   </data>
@@ -389,6 +398,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="MenuDebug" xml:space="preserve">
     <value>Debug...</value>
   </data>
+  <data name="MenuDocument" xml:space="preserve">
+    <value>Documents...</value>
+  </data>
   <data name="MenuExit" xml:space="preserve">
     <value>Exit</value>
   </data>
@@ -433,6 +445,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="MenuWindow" xml:space="preserve">
     <value>_Window</value>
+  </data>
+  <data name="MenuWrd" xml:space="preserve">
+    <value>Words and Pictures...</value>
   </data>
   <data name="MonitorChord" xml:space="preserve">
     <value>Chord</value>
@@ -641,6 +656,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="NoteUseModuleNextSong" xml:space="preserve">
     <value>Module: {0} (takes effect from the next song)</value>
   </data>
+  <data name="NoteWrdProblem" xml:space="preserve">
+    <value>Words and pictures: {0}</value>
+  </data>
   <data name="OrderFileName" xml:space="preserve">
     <value>By File Name</value>
   </data>
@@ -659,8 +677,14 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="PaneDebug" xml:space="preserve">
     <value>Debug</value>
   </data>
+  <data name="PaneDocument" xml:space="preserve">
+    <value>Documents</value>
+  </data>
   <data name="PaneMonitor" xml:space="preserve">
     <value>Monitor</value>
+  </data>
+  <data name="PaneWrd" xml:space="preserve">
+    <value>Words and Pictures</value>
   </data>
   <data name="PickAudioPlugin" xml:space="preserve">
     <value>Open Audio Plugin</value>
@@ -1061,5 +1085,8 @@ Drag with Shift held to fine-tune</value>
   </data>
   <data name="UnexpectedErrorTitle" xml:space="preserve">
     <value>Something went wrong</value>
+  </data>
+  <data name="WrdNothing" xml:space="preserve">
+    <value>Shows the WRD words and MAG pictures of a song that has them.</value>
   </data>
 </root>

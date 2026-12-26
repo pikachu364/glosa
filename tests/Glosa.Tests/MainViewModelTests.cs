@@ -105,6 +105,31 @@ public class MainViewModelTests : ConfigFolder
     }
 
     [Fact]
+    public void TheWordsForTheEndOfTheSongAreShownOnceItHasEnded()
+    {
+        string song = Path.Combine(Folder, "short.mid");
+        File.WriteAllBytes(song, new SmfBuilder(480)
+            .Track(t => t.Short(0, 0x90, 60, 100).Short(192, 0x80, 60, 0).End(0)).Build());
+        File.WriteAllText(Path.ChangeExtension(song, ".wrd"), "@END();\r\nbye");
+
+        WithPlayer(model =>
+        {
+            PlaylistTabViewModel tab = model.SelectedPlaylist!;
+            model.AddFiles([song]);
+            tab.Selected = tab.Items[0];
+            model.PlaySelectedCommand.Execute(null);
+
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (model.WrdScreen?.Cells[0].Character != 'b' && wait.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(5);
+            }
+            Assert.Equal('b', model.WrdScreen?.Cells[0].Character);
+        });
+    }
+
+    [Fact]
     public void PlayingASongFromAnotherListBringsOnlyThatSongOnScreen()
     {
         string[] songs = Songs(30);

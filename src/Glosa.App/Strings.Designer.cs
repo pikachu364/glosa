@@ -948,6 +948,33 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Document to show.
+        /// </summary>
+        public static string DocumentChoose {
+            get {
+                return ResourceManager.GetString("DocumentChoose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shows the documents that come with a song when it plays..
+        /// </summary>
+        public static string DocumentNothing {
+            get {
+                return ResourceManager.GetString("DocumentNothing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} cannot be shown: {1}.
+        /// </summary>
+        public static string DocumentUnreadable {
+            get {
+                return ResourceManager.GetString("DocumentUnreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Export as M3U.
         /// </summary>
         public static string ExportM3u {
@@ -1101,6 +1128,15 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Documents....
+        /// </summary>
+        public static string MenuDocument {
+            get {
+                return ResourceManager.GetString("MenuDocument", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Exit.
         /// </summary>
         public static string MenuExit {
@@ -1232,6 +1268,15 @@ namespace Glosa.App {
         public static string MenuWindow {
             get {
                 return ResourceManager.GetString("MenuWindow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Words and Pictures....
+        /// </summary>
+        public static string MenuWrd {
+            get {
+                return ResourceManager.GetString("MenuWrd", resourceCulture);
             }
         }
         
@@ -1857,6 +1902,15 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Words and pictures: {0}.
+        /// </summary>
+        public static string NoteWrdProblem {
+            get {
+                return ResourceManager.GetString("NoteWrdProblem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to By File Name.
         /// </summary>
         public static string OrderFileName {
@@ -1911,11 +1965,29 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Documents.
+        /// </summary>
+        public static string PaneDocument {
+            get {
+                return ResourceManager.GetString("PaneDocument", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Monitor.
         /// </summary>
         public static string PaneMonitor {
             get {
                 return ResourceManager.GetString("PaneMonitor", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Words and Pictures.
+        /// </summary>
+        public static string PaneWrd {
+            get {
+                return ResourceManager.GetString("PaneWrd", resourceCulture);
             }
         }
         
@@ -3108,6 +3180,15 @@ namespace Glosa.App {
         public static string UnexpectedErrorTitle {
             get {
                 return ResourceManager.GetString("UnexpectedErrorTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shows the WRD words and MAG pictures of a song that has them..
+        /// </summary>
+        public static string WrdNothing {
+            get {
+                return ResourceManager.GetString("WrdNothing", resourceCulture);
             }
         }
     }

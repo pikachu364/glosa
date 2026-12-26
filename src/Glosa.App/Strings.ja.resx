@@ -335,6 +335,15 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="DeviceMissing" xml:space="preserve">
     <value>{0}（見つかりません）</value>
   </data>
+  <data name="DocumentChoose" xml:space="preserve">
+    <value>表示する文書</value>
+  </data>
+  <data name="DocumentNothing" xml:space="preserve">
+    <value>説明の文書が付いている曲を演奏すると、ここに表示します。</value>
+  </data>
+  <data name="DocumentUnreadable" xml:space="preserve">
+    <value>{0} を表示できません: {1}</value>
+  </data>
   <data name="ExportM3u" xml:space="preserve">
     <value>M3U に書き出す</value>
   </data>
@@ -386,6 +395,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="MenuDebug" xml:space="preserve">
     <value>デバッグ...</value>
   </data>
+  <data name="MenuDocument" xml:space="preserve">
+    <value>ドキュメント...</value>
+  </data>
   <data name="MenuExit" xml:space="preserve">
     <value>終了</value>
   </data>
@@ -430,6 +442,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="MenuWindow" xml:space="preserve">
     <value>ウィンドウ(_W)</value>
+  </data>
+  <data name="MenuWrd" xml:space="preserve">
+    <value>歌詞と画像...</value>
   </data>
   <data name="MonitorChord" xml:space="preserve">
     <value>コード</value>
@@ -638,6 +653,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="NoteUseModuleNextSong" xml:space="preserve">
     <value>出力音源: {0}（次の曲から反映されます）</value>
   </data>
+  <data name="NoteWrdProblem" xml:space="preserve">
+    <value>歌詞と画像: {0}</value>
+  </data>
   <data name="OrderFileName" xml:space="preserve">
     <value>ファイル名順</value>
   </data>
@@ -656,8 +674,14 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="PaneDebug" xml:space="preserve">
     <value>デバッグ</value>
   </data>
+  <data name="PaneDocument" xml:space="preserve">
+    <value>ドキュメント</value>
+  </data>
   <data name="PaneMonitor" xml:space="preserve">
     <value>演奏モニタ</value>
+  </data>
+  <data name="PaneWrd" xml:space="preserve">
+    <value>歌詞と画像</value>
   </data>
   <data name="PickAudioPlugin" xml:space="preserve">
     <value>オーディオプラグインを開く</value>
@@ -1058,5 +1082,8 @@ Shift キーを押しながらドラッグで微調整</value>
   </data>
   <data name="UnexpectedErrorTitle" xml:space="preserve">
     <value>エラーが起きました</value>
+  </data>
+  <data name="WrdNothing" xml:space="preserve">
+    <value>WRD の歌詞や MAG の画像がある曲を演奏すると、ここに表示します。</value>
   </data>
 </root>

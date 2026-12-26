@@ -94,6 +94,32 @@ public static class SongStore
     }
 
     /// <summary>
+    /// The files in a song's folder, or in its folder inside an archive; none when it cannot
+    /// be listed.
+    /// </summary>
+    /// <remarks>
+    /// For finding what goes with a song whatever the case of its name: the names come from
+    /// MS-DOS, where case did not matter, and on Linux it does.
+    /// </remarks>
+    public static IReadOnlyList<string> FilesBeside(string songPath)
+    {
+        string song = Path.GetFullPath(songPath);
+        string folder = Path.GetDirectoryName(song) ?? string.Empty;
+        try
+        {
+            if (!Split(song, out string archive, out _)) return [.. Directory.EnumerateFiles(folder)];
+            return [.. List(archive).Select(entry => Combine(archive, entry))
+                                    .Where(path => string.Equals(Path.GetDirectoryName(path), folder,
+                                                                 StringComparison.OrdinalIgnoreCase))];
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException
+                                      or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
     /// The file on disk that is opened to read <paramref name="path"/>: the archive it is in,
     /// or the path itself.
     /// </summary>

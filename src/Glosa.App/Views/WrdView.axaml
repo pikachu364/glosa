@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Glosa.App"
+             xmlns:vm="using:Glosa.App.ViewModels"
+             xmlns:c="using:Glosa.App.Controls"
+             x:Class="Glosa.App.Views.WrdView"
+             x:DataType="vm:MainViewModel">
+    <Panel>
+        <c:WrdPanel Screen="{Binding WrdScreen}" Revision="{Binding WrdRevision}"
+                    AutomationProperties.Name="{x:Static l:Strings.PaneWrd}" />
+        <TextBlock Text="{x:Static l:Strings.WrdNothing}" Foreground="White" Opacity="0.6"
+                   TextWrapping="Wrap" TextAlignment="Center" Margin="16"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsVisible="{Binding WrdScreen, Converter={x:Static ObjectConverters.IsNull}}" />
+    </Panel>
+</UserControl>

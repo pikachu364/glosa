@@ -36,6 +36,9 @@
   <data name="DefineUnknownInitializeType" xml:space="preserve">
     <value>{0}: initializeType {1} — must be one of {2}</value>
   </data>
+  <data name="DocumentNotText" xml:space="preserve">
+    <value>it is not a text file</value>
+  </data>
   <data name="FileReadOnly" xml:space="preserve">
     <value>The file is read-only</value>
   </data>
@@ -72,6 +75,12 @@
   <data name="M3uTooLarge" xml:space="preserve">
     <value>The M3U file is too large</value>
   </data>
+  <data name="MagBroken" xml:space="preserve">
+    <value>The picture is damaged, or is not a MAG picture</value>
+  </data>
+  <data name="MagTooManyColours" xml:space="preserve">
+    <value>The picture has more than 16 colours</value>
+  </data>
   <data name="NotUtf8" xml:space="preserve">
     <value>The file is not UTF-8</value>
   </data>
@@ -92,6 +101,9 @@
   </data>
   <data name="RuleUnreadable" xml:space="preserve">
     <value>'{0}' cannot be read as a rule (unreadable fields are registered as 0)</value>
+  </data>
+  <data name="WrdPictureMissing" xml:space="preserve">
+    <value>the picture is not beside the song</value>
   </data>
   <data name="YamlTooDeep" xml:space="preserve">
     <value>The file is nested more than {0} levels deep</value>
