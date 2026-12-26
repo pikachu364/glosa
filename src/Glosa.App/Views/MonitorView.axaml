@@ -42,7 +42,7 @@
                           AutomationProperties.Name="{x:Static l:Strings.PaneMonitor}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:PartRowViewModel">
-                        <Grid ColumnDefinitions="34,158,92,92,46,*" Height="21"
+                        <Grid ColumnDefinitions="34,158,92,92,46,*" Height="27"
                               Opacity="{Binding RowOpacity}">
                             <TextBlock Grid.Column="0" Text="{Binding Label}"
                                        FontFamily="Consolas, monospace"
@@ -55,7 +55,8 @@
                             <TextBlock Grid.Column="4" Text="{Binding Sounding}"
                                        FontFamily="Consolas, monospace" FontSize="11"
                                        VerticalAlignment="Center" />
-                            <c:NoteStrip Grid.Column="5" Height="15" VerticalAlignment="Center"
+                            <c:NoteStrip Grid.Column="5" Height="22" VerticalAlignment="Center"
+                                         Look="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).KeyboardLook}"
                                          Notes="{Binding Notes}" Velocity="{Binding Velocity}"
                                          Revision="{Binding Revision}"
                                          Foreground="{DynamicResource AppAccentBrush}" />

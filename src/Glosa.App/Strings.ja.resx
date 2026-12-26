@@ -371,6 +371,12 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="FilterNotDisliked" xml:space="preserve">
     <value>お気に入りと未評価のみ</value>
   </data>
+  <data name="KeyboardDark" xml:space="preserve">
+    <value>暗い</value>
+  </data>
+  <data name="KeyboardLight" xml:space="preserve">
+    <value>明るい（白と黒）</value>
+  </data>
   <data name="LanguageSystem" xml:space="preserve">
     <value>OSに合わせる</value>
   </data>
@@ -922,6 +928,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="SettingsHardwareRenderingTip" xml:space="preserve">
     <value>オフにすると CPU で描画します。メモリ使用量が減ることがありますが、CPU の負荷が増えます。</value>
+  </data>
+  <data name="SettingsKeyboard" xml:space="preserve">
+    <value>演奏モニタの鍵盤</value>
   </data>
   <data name="SettingsLanguage" xml:space="preserve">
     <value>言語 (Language)</value>

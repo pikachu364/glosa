@@ -156,6 +156,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SendModuleReset = saved.SendModuleReset;
         SwitchToneMap = saved.SwitchToneMap;
         UseMediaKeys = saved.UseMediaKeys;
+        KeyboardLook = saved.KeyboardLook;
         Language = Languages.Find(saved.Language);
         Order = saved.Order;
         Repeat = saved.Repeat;
@@ -260,6 +261,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.SwitchToneMap = SwitchToneMap;
         _settings.DetectFromData = DetectionSources.Any(s => s.Source is null && s.Enabled);
         _settings.UseMediaKeys = UseMediaKeys;
+        _settings.KeyboardLook = KeyboardLook;
         _settings.Language = Language.Code;
         _settings.ScanLength = ScanLength;
         _settings.TrimTitles = TrimTitles;
@@ -578,6 +580,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<Choice> Priorities { get; } = Choices(Enum.GetValues<PlaybackPriority>());
 
     public IReadOnlyList<Choice> MatchPositions { get; } = Choices(Enum.GetValues<MatchPosition>());
+
+    public IReadOnlyList<Choice> KeyboardLooks { get; } = Choices(Enum.GetValues<KeyboardLook>());
 
     public IReadOnlyList<LanguageChoice> LanguageChoices => Languages.All;
 
@@ -915,6 +919,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Whether the platform's media keys drive the player (<c>Views.MediaKeys</c>).</summary>
     [ObservableProperty]
     public partial bool UseMediaKeys { get; set; } = true;
+
+    /// <summary>The colours of the keyboards in the monitor. Taken up at once.</summary>
+    [ObservableProperty]
+    public partial KeyboardLook KeyboardLook { get; set; }
 
     /// <summary>
     /// The language to show the player in, taken up at the next start: the windows are

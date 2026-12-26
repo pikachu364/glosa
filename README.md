@@ -159,7 +159,7 @@ TMIDI definition files are not included with this software. Use one exported fro
 
 ### The window
 
-- **Window → Monitor...** shows the state of each part.
+- **Window → Monitor...** shows the state of each part. **Monitor keyboard** in Preferences chooses the colors of its keyboards.
 - **Window → Debug...** records messages, such as files that could not be read.
 
 <img src="images/monitor.png" width="640" alt="The monitor: each part's tone, volume, pan, notes and keyboard, with the chord name at the top">

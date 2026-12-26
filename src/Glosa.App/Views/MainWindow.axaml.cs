@@ -17,7 +17,7 @@ public partial class MainWindow : Window
     /// </summary>
     private static readonly (string Key, string Title, Size Size, Func<Control> Build)[] Panes =
     [
-        ("monitor", Strings.PaneMonitor, new Size(705, 411), () => new MonitorView()),
+        ("monitor", Strings.PaneMonitor, new Size(705, 507), () => new MonitorView()),
         ("wrd", Strings.PaneWrd, new Size(652, 412), () => new WrdView()),
         ("document", Strings.PaneDocument, new Size(660, 560), () => new DocumentView()),
         ("debug", Strings.PaneDebug, new Size(660, 440), () => new DebugView()),
