@@ -3211,7 +3211,7 @@ namespace Glosa.App {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Shows the WRD words and MAG pictures of a song that has them..
+        ///   Looks up a localized string similar to Shows the lyrics (inside the song or in a WRD file) and MAG pictures of a song that has them..
         /// </summary>
         public static string WrdNothing {
             get {

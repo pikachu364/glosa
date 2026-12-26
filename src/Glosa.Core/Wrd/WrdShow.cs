@@ -44,6 +44,9 @@ public sealed class WrdShow
 
     public WrdScreen Screen { get; } = new();
 
+    /// <summary>Whether there is a <c>.wrd</c>, rather than a picture of the song's name alone.</summary>
+    public bool HasScript { get; private init; }
+
     /// <summary>Brings the screen to how it is at a time in the song.</summary>
     public void MoveTo(long timeUs)
     {
@@ -118,7 +121,7 @@ public sealed class WrdShow
         var run = new Run(new BarMap(song), pictures);
         if (cover is not null) run.Do(screen => screen.Draw(cover));
         foreach (WrdLine line in WrdScript.Parse(script)) run.Line(line);
-        return new WrdShow(run.Changes);
+        return new WrdShow(run.Changes) { HasScript = script.Length > 0 };
     }
 
     /// <summary>A file being run: where it has got to, and the changes it has made.</summary>

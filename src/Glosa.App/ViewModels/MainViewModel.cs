@@ -11,6 +11,7 @@ using Glosa.Core.Definition;
 using Glosa.Core.Emulation;
 using Glosa.Core.Playback;
 using Glosa.Core.Smf;
+using Glosa.Core.Text;
 using Glosa.Core.Wrd;
 using Glosa.Midi;
 #if BRACK
@@ -711,10 +712,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>The screen of the words and pictures; null when the song has none.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NothingToShow))]
     public partial WrdScreen? WrdScreen { get; set; }
 
     [ObservableProperty]
     public partial int WrdRevision { get; set; }
+
+    /// <summary>
+    /// The lyrics inside the song; null when it has none, or a <c>.wrd</c>, which was made to
+    /// be looked at and shows its own.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NothingToShow))]
+    public partial SongLyrics? Lyrics { get; set; }
+
+    /// <summary>How much of <see cref="Lyrics"/> has been sung.</summary>
+    [ObservableProperty]
+    public partial int LyricsSung { get; set; }
+
+    /// <summary>Whether the song has neither words nor pictures.</summary>
+    public bool NothingToShow => WrdScreen is null && Lyrics is null;
 
     /// <summary>The documents that came with the song, the one to read first at the top.</summary>
     [ObservableProperty]
@@ -1805,6 +1822,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // Read here rather than on the UI thread: the pictures take a moment to unpack.
         var wrdProblems = new List<string>();
         WrdShow? wrd = WrdShow.Load(item.Path, sequence, wrdProblems.Add);
+        SongLyrics? lyrics = wrd is { HasScript: true } ? null : SongLyrics.Read(sequence);
 
         DocumentChoice[] documents =
             [.. Glosa.Core.Text.SongDocuments.Find(item.Path).Select(path => new DocumentChoice(path))];
@@ -1820,6 +1838,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             SongInfo = said.Length > 0 ? said : NothingSaid;
             _wrd = wrd;
             WrdScreen = wrd?.Screen;
+            LyricsSung = 0;
+            Lyrics = lyrics;
             Documents = documents;
             SelectedDocument = documents.FirstOrDefault();
             foreach (string problem in wrdProblems) Note(string.Format(Strings.NoteWrdProblem, problem));
@@ -2796,6 +2816,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             if (!stopped) wrd.MoveTo(_player.Sequencer.PositionUs);
             WrdRevision = wrd.Screen.Revision;
         }
+        if (!stopped && Lyrics is { } lyrics) LyricsSung = lyrics.SungAt(_player.Sequencer.PositionUs);
 
         // Read off the clock rather than pushed from the sequencer: the state can change
         // without anything here asking for it (a song ends, a protection stop fires), and the

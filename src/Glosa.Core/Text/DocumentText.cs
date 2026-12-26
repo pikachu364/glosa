@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Unicode;
 
 namespace Glosa.Core.Text;
 
@@ -16,9 +17,6 @@ namespace Glosa.Core.Text;
 /// </remarks>
 public static class DocumentText
 {
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false,
-                                                          throwOnInvalidBytes: true);
-
     private static ReadOnlySpan<byte> Utf8Mark => [0xEF, 0xBB, 0xBF];
 
     private static ReadOnlySpan<byte> Utf16LittleEndianMark => [0xFF, 0xFE];
@@ -33,13 +31,9 @@ public static class DocumentText
         if (bytes.StartsWith(Utf16BigEndianMark))
             return Encoding.BigEndianUnicode.GetString(bytes[Utf16BigEndianMark.Length..]);
 
-        try
-        {
-            return StrictUtf8.GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            return Cp932.Decode(bytes);
-        }
+        return IsUtf8(bytes) ? Encoding.UTF8.GetString(bytes) : Cp932.Decode(bytes);
     }
+
+    /// <summary>Whether bytes read as UTF-8 all the way through.</summary>
+    internal static bool IsUtf8(ReadOnlySpan<byte> bytes) => Utf8.IsValid(bytes);
 }

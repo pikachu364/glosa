@@ -8,9 +8,11 @@
     <Panel>
         <c:WrdPanel Screen="{Binding WrdScreen}" Revision="{Binding WrdRevision}"
                     AutomationProperties.Name="{x:Static l:Strings.PaneWrd}" />
+        <c:LyricsPanel Lyrics="{Binding Lyrics}" Sung="{Binding LyricsSung}"
+                       Foreground="{DynamicResource AppAccentBrush}" IsHitTestVisible="False" />
         <TextBlock Text="{x:Static l:Strings.WrdNothing}" Foreground="White" Opacity="0.6"
                    TextWrapping="Wrap" TextAlignment="Center" Margin="16"
                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                   IsVisible="{Binding WrdScreen, Converter={x:Static ObjectConverters.IsNull}}" />
+                   IsVisible="{Binding NothingToShow}" />
     </Panel>
 </UserControl>

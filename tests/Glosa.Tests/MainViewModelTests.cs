@@ -129,6 +129,38 @@ public class MainViewModelTests : ConfigFolder
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLyricsInsideASongAreShownUnlessItHasAWrd(bool wrd)
+    {
+        string song = Path.Combine(Folder, "sung.mid");
+        File.WriteAllBytes(song, new SmfBuilder(480)
+            .Track(t => t.Meta(0, Core.Smf.MetaType.Lyric, "la"u8).Short(0, 0x90, 60, 100)
+                         .Short(4800, 0x80, 60, 0).End(0)).Build());
+        if (wrd) File.WriteAllText(Path.ChangeExtension(song, ".wrd"), "hello");
+
+        WithPlayer(model =>
+        {
+            Assert.True(model.NothingToShow);
+            PlaylistTabViewModel tab = model.SelectedPlaylist!;
+            model.AddFiles([song]);
+            tab.Selected = tab.Items[0];
+            model.PlaySelectedCommand.Execute(null);
+
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while ((model.NothingToShow || (!wrd && model.LyricsSung == 0)) && wait.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                // A loop of its own rather than RunJobs, which does not run the timer the tick is on.
+                using var turn = new CancellationTokenSource(20);
+                Dispatcher.UIThread.MainLoop(turn.Token);
+            }
+            Assert.False(model.NothingToShow);
+            Assert.Equal(wrd, model.Lyrics is null);
+            Assert.Equal(wrd ? 0 : 1, model.LyricsSung);
+        });
+    }
+
     [Fact]
     public void PlayingASongFromAnotherListBringsOnlyThatSongOnScreen()
     {
