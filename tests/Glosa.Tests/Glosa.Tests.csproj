@@ -31,6 +31,8 @@
     <!-- For their encoders, which are plain arithmetic. -->
     <ProjectReference Include="..\..\src\Glosa.Midi.MacOS\Glosa.Midi.MacOS.csproj" />
     <ProjectReference Include="..\..\src\Glosa.Midi.Linux\Glosa.Midi.Linux.csproj" />
+    <!-- For its timer, which only Windows can run. -->
+    <ProjectReference Include="..\..\src\Glosa.Midi.Windows\Glosa.Midi.Windows.csproj" />
   </ItemGroup>
 
   <!-- Brack's test instrument and effect, built beside it, for the audio plugin tests (Directory.Build.props). -->
