@@ -8,10 +8,11 @@ namespace Glosa.Tests;
 public class MagImageTests
 {
     /// <summary>
-    /// Packs a picture eight dots wide. <paramref name="flags"/> has a byte per line, already
+    /// Packs a picture. <paramref name="flags"/> has a byte for eight dots of a line, already
     /// taken against the line above; <paramref name="words"/> are the dots given outright.
     /// </summary>
-    internal static byte[] Pack(byte[] flags, byte[] words, byte mode = 0, ushort left = 0, ushort top = 0)
+    internal static byte[] Pack(byte[] flags, byte[] words, byte mode = 0, ushort left = 0, ushort top = 0,
+                                int width = 8)
     {
         int bytesA = (flags.Length + 7) / 8;
         var a = new byte[bytesA];
@@ -27,8 +28,8 @@ public class MagImageTests
         header[3] = mode;
         BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(4), left);
         BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(6), top);
-        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), (ushort)(left + 7));
-        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(10), (ushort)(top + flags.Length - 1));
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), (ushort)(left + width - 1));
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(10), (ushort)(top + flags.Length * 8 / width - 1));
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(12), (uint)header.Length);
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(16), (uint)(header.Length + a.Length));
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(20), (uint)b.Count);
@@ -295,6 +296,49 @@ public class WrdShowTests
                             picture: MagImage.Read(MagImageTests.Pack([0x00], [0x12, 0x34, 0x56, 0x78])));
         show.MoveTo(long.MaxValue);
         show.MoveTo(0);
+    }
+
+    /// <summary>
+    /// Every command that takes numbers, with each number in turn as far out as one goes.
+    /// </summary>
+    [Theory]
+    [InlineData("WMODE", "5,0")]
+    [InlineData("WAIT", "1,0")]
+    [InlineData("REST", "1,0")]
+    [InlineData("OFFSET", "1")]
+    [InlineData("LOCATE", "1,1")]
+    [InlineData("COLOR", "31,4")]
+    [InlineData("ESC", "2J")]
+    [InlineData("TON", "1")]
+    [InlineData("TCLS", "1,1,80,25,0,32")]
+    [InlineData("SCROLL", "1,1,80,25,0,0,32")]
+    [InlineData("SCROLL", "1,1,80,25,1,0,32")]
+    [InlineData("SCROLL", "1,1,80,25,2,0,32")]
+    [InlineData("SCROLL", "1,1,80,25,3,0,32")]
+    [InlineData("GON", "1")]
+    [InlineData("GCLS", "0")]
+    [InlineData("GSCREEN", "0,0")]
+    [InlineData("GLINE", "0,0,9,9,1,0,0")]
+    [InlineData("GLINE", "0,0,9,9,1,2,3")]
+    [InlineData("MAG", "A.MAG,0,0,1,0")]
+    [InlineData("PALREV", "0")]
+    [InlineData("FADE", "1,2,4")]
+    public void ANumberAsFarOutAsOneGoesIsHarmless(string command, string arguments)
+    {
+        MagImage picture = MagImage.Read(MagImageTests.Pack(new byte[2], [1, 2, 3, 4, 5, 6, 7, 8], width: 16));
+        string[] usual = arguments.Split(',');
+        for (int i = 0; i < usual.Length; i++)
+        {
+            foreach (string far in (string[])["-2147483648", "-2147483647", "-1", "0", "2147483640", "2147483647"])
+            {
+                string[] given = [.. usual];
+                given[i] = far;
+                string line = $"@{command}({string.Join(',', given)});\n";
+                WrdShow show = Show($"{line}a\u3042;\n{line}@ESC({far}A);\n@ESC({far}C);\n@ESC({far};{far}H);\nx", picture: picture);
+                show.MoveTo(long.MaxValue);
+                show.MoveTo(0);
+            }
+        }
     }
 
     [Theory]

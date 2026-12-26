@@ -256,8 +256,8 @@ public sealed class WrdScreen
     {
         x1 = Math.Max(x1, 1) - 1;
         y1 = Math.Max(y1, 1) - 1;
-        x2 = Math.Min(x2, Columns) - 1;
-        y2 = Math.Min(y2, Rows) - 1;
+        x2 = Math.Clamp(x2, 0, Columns) - 1;
+        y2 = Math.Clamp(y2, 0, Rows) - 1;
         return x1 <= x2 && y1 <= y2;
     }
 
@@ -304,7 +304,7 @@ public sealed class WrdScreen
         if (what != 2)
         {
             scale = Math.Clamp(scale, 1, 16);
-            int left = Math.Max(0, x ?? image.Left) & ~7, top = Math.Max(0, y ?? image.Top);
+            int left = (Math.Max(0, x ?? image.Left) & ~7) % Width, top = Math.Max(0, y ?? image.Top);
             byte[] page = _pages[_active];
             for (int row = 0; row * scale < image.Height && top + row < Height; row++)
                 for (int column = 0; column * scale < image.Width; column++)
