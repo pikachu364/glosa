@@ -1093,6 +1093,6 @@ Shift キーを押しながらドラッグで微調整</value>
     <value>エラーが起きました</value>
   </data>
   <data name="WrdNothing" xml:space="preserve">
-    <value>WRD の歌詞や MAG の画像がある曲を演奏すると、ここに表示します。</value>
+    <value>歌詞（曲の中の歌詞・WRD）や MAG の画像がある曲を演奏すると、ここに表示します。</value>
   </data>
 </root>

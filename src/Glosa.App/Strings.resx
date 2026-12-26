@@ -1096,6 +1096,6 @@ Drag with Shift held to fine-tune</value>
     <value>Something went wrong</value>
   </data>
   <data name="WrdNothing" xml:space="preserve">
-    <value>Shows the WRD words and MAG pictures of a song that has them.</value>
+    <value>Shows the lyrics (inside the song or in a WRD file) and MAG pictures of a song that has them.</value>
   </data>
 </root>
