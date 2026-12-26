@@ -52,6 +52,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // afresh instead of having them closed under it.
         _player.Controller.Stopped += stop =>
             Dispatcher.UIThread.Invoke(() => OnTransportStopped(stop));
+        // Played to its end, a song leaves what it shows last; the tick may not have come round
+        // to it, and sees only that the player has stopped. The show is taken now: by the time
+        // the UI thread gets to it, the next song's may be in its place.
+        _player.Sequencer.Finished += () =>
+        {
+            if (_wrd is { } ended) Dispatcher.UIThread.Post(() => ended.MoveTo(long.MaxValue));
+        };
         _player.OutputSilenced += name =>
             Dispatcher.UIThread.Post(() => Note(string.Format(Strings.NoteOutputSilenced, name)));
 
@@ -2777,7 +2784,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (_wrd is { } wrd)
         {
-            // Stopped, it stays as the song left it.
+            // Stopped, it stays as it was, or as the song left it at its end.
             if (!stopped) wrd.MoveTo(_player.Sequencer.PositionUs);
             WrdRevision = wrd.Screen.Revision;
         }
