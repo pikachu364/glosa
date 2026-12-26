@@ -1,4 +1,5 @@
-﻿using Glosa.Core.Emulation;
+﻿using Glosa.App.Controls;
+using Glosa.Core.Emulation;
 using Glosa.Core.Playback;
 
 namespace Glosa.App.Services;
@@ -229,6 +230,9 @@ public sealed class AppSettings
     /// does, as the SC-55 did.
     /// </summary>
     public bool CapitalToneFallback { get; set; }
+
+    /// <summary>The colours of the keyboards in the monitor.</summary>
+    public KeyboardLook KeyboardLook { get; set; }
 
     /// <summary>
     /// With no DEF, whether the output module is reset before each song, as define.yaml's

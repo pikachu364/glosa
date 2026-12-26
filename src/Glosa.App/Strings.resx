@@ -374,6 +374,12 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="FilterNotDisliked" xml:space="preserve">
     <value>Favorites and Unrated Only</value>
   </data>
+  <data name="KeyboardDark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="KeyboardLight" xml:space="preserve">
+    <value>White and black</value>
+  </data>
   <data name="LanguageSystem" xml:space="preserve">
     <value>System default</value>
   </data>
@@ -925,6 +931,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="SettingsHardwareRenderingTip" xml:space="preserve">
     <value>Off, the processor draws the windows. This may use less memory, but puts more load on the processor.</value>
+  </data>
+  <data name="SettingsKeyboard" xml:space="preserve">
+    <value>Monitor keyboard</value>
   </data>
   <data name="SettingsLanguage" xml:space="preserve">
     <value>Language</value>

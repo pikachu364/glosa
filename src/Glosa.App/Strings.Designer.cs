@@ -1056,6 +1056,24 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Dark.
+        /// </summary>
+        public static string KeyboardDark {
+            get {
+                return ResourceManager.GetString("KeyboardDark", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to White and black.
+        /// </summary>
+        public static string KeyboardLight {
+            get {
+                return ResourceManager.GetString("KeyboardLight", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to System default.
         /// </summary>
         public static string LanguageSystem {
@@ -2708,6 +2726,15 @@ namespace Glosa.App {
         public static string SettingsHardwareRenderingTip {
             get {
                 return ResourceManager.GetString("SettingsHardwareRenderingTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Monitor keyboard.
+        /// </summary>
+        public static string SettingsKeyboard {
+            get {
+                return ResourceManager.GetString("SettingsKeyboard", resourceCulture);
             }
         }
         
