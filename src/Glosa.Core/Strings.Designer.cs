@@ -202,6 +202,24 @@ namespace Glosa.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The picture is damaged, or is not a MAG picture.
+        /// </summary>
+        internal static string MagBroken {
+            get {
+                return ResourceManager.GetString("MagBroken", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The picture has more than 16 colours.
+        /// </summary>
+        internal static string MagTooManyColours {
+            get {
+                return ResourceManager.GetString("MagTooManyColours", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The file is not UTF-8.
         /// </summary>
         internal static string NotUtf8 {
@@ -261,6 +279,15 @@ namespace Glosa.Core {
         internal static string RuleUnreadable {
             get {
                 return ResourceManager.GetString("RuleUnreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to the picture is not beside the song.
+        /// </summary>
+        internal static string WrdPictureMissing {
+            get {
+                return ResourceManager.GetString("WrdPictureMissing", resourceCulture);
             }
         }
         

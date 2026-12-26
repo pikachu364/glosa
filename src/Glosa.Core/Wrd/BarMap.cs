@@ -1,0 +1,98 @@
+using Glosa.Core.Smf;
+
+namespace Glosa.Core.Wrd;
+
+/// <summary>
+/// Where the bars of a song fall, and when: WRD files count in bars, and in steps of 48 to a
+/// quarter note.
+/// </summary>
+/// <remarks>
+/// A song that gives no time signature is taken to be in 4/4. A Recomposer song never gives
+/// one once it is converted.
+/// </remarks>
+public sealed class BarMap
+{
+    public const int StepsPerQuarter = 48;
+
+    /// <summary>A stretch of bars of one length, from a step on.</summary>
+    private readonly record struct Stretch(long Step, int Bar, int Length);
+
+    private readonly List<Stretch> _stretches = [new(0, 1, 4 * StepsPerQuarter)];
+
+    /// <summary>Tempo changes: the step, the time it is at, and the microseconds a step then takes.</summary>
+    private readonly List<(double Step, long TimeUs, double StepUs)> _tempos =
+        [(0, 0, 500_000.0 / StepsPerQuarter)];
+
+    public BarMap(MidiSequence song)
+    {
+        EndUs = song.DurationUs;
+
+        // An SMPTE division counts time and not notes; there are no bars in it to find.
+        if ((song.Division & 0x8000) != 0) return;
+
+        foreach (MidiEvent e in song.Events)
+        {
+            if (e.Kind != MidiEventKind.Meta) continue;
+            ReadOnlySpan<byte> data = song.GetData(e);
+            double step = (double)e.Ticks * StepsPerQuarter / song.Division;
+
+            if (e.MetaType == MetaType.Tempo && data.Length >= 3)
+            {
+                int tempo = data[0] << 16 | data[1] << 8 | data[2];
+                if (tempo > 0) _tempos.Add((step, e.TimeUs, (double)tempo / StepsPerQuarter));
+            }
+            else if (e.MetaType == MetaType.TimeSignature && data.Length >= 2)
+            {
+                int length = data[1] <= 6 ? data[0] * (4 * StepsPerQuarter) >> data[1] : 0;
+                if (length > 0) ChangeAt((long)Math.Round(step), length);
+            }
+        }
+    }
+
+    /// <summary>When the song ends.</summary>
+    public long EndUs { get; }
+
+    /// <summary>A new time signature counts from the next bar line, where it should be written.</summary>
+    private void ChangeAt(long step, int length)
+    {
+        Stretch last = _stretches[^1];
+        if (step <= last.Step)
+        {
+            _stretches[^1] = last with { Length = length };
+            return;
+        }
+        long bars = (step - last.Step + last.Length - 1) / last.Length;
+        _stretches.Add(new Stretch(last.Step + bars * last.Length, (int)(last.Bar + bars), length));
+    }
+
+    /// <summary>The step a bar starts at. The first bar is number one.</summary>
+    public long StepOf(int bar)
+    {
+        Stretch at = _stretches[0];
+        foreach (Stretch s in _stretches)
+            if (s.Bar <= bar) at = s;
+        return Math.Max(0, at.Step + (long)(bar - at.Bar) * at.Length);
+    }
+
+    /// <summary>The bar a step is in.</summary>
+    public int BarAt(long step)
+    {
+        Stretch at = _stretches[0];
+        foreach (Stretch s in _stretches)
+            if (s.Step <= step) at = s;
+        return (int)Math.Min(int.MaxValue / 2, at.Bar + (step - at.Step) / at.Length);
+    }
+
+    public long TimeOf(long step)
+    {
+        int low = 0, high = _tempos.Count - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            if (_tempos[middle].Step <= step) low = middle;
+            else high = middle - 1;
+        }
+        (double from, long timeUs, double stepUs) = _tempos[low];
+        return timeUs + (long)((step - from) * stepUs);
+    }
+}

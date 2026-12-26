@@ -1236,6 +1236,15 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Words and Pictures....
+        /// </summary>
+        public static string MenuWrd {
+            get {
+                return ResourceManager.GetString("MenuWrd", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Chord.
         /// </summary>
         public static string MonitorChord {
@@ -1857,6 +1866,15 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Words and pictures: {0}.
+        /// </summary>
+        public static string NoteWrdProblem {
+            get {
+                return ResourceManager.GetString("NoteWrdProblem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to By File Name.
         /// </summary>
         public static string OrderFileName {
@@ -1916,6 +1934,15 @@ namespace Glosa.App {
         public static string PaneMonitor {
             get {
                 return ResourceManager.GetString("PaneMonitor", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Words and Pictures.
+        /// </summary>
+        public static string PaneWrd {
+            get {
+                return ResourceManager.GetString("PaneWrd", resourceCulture);
             }
         }
         
@@ -3108,6 +3135,15 @@ namespace Glosa.App {
         public static string UnexpectedErrorTitle {
             get {
                 return ResourceManager.GetString("UnexpectedErrorTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shows the WRD words and MAG pictures of a song that has them..
+        /// </summary>
+        public static string WrdNothing {
+            get {
+                return ResourceManager.GetString("WrdNothing", resourceCulture);
             }
         }
     }

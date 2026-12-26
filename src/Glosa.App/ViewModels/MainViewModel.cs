@@ -11,6 +11,7 @@ using Glosa.Core.Definition;
 using Glosa.Core.Emulation;
 using Glosa.Core.Playback;
 using Glosa.Core.Smf;
+using Glosa.Core.Wrd;
 using Glosa.Midi;
 #if BRACK
 using Brack;
@@ -693,6 +694,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     public partial int PanelRevision { get; set; }
+
+    /// <summary>The words and pictures of the song, brought along with it by the tick; null when it has none.</summary>
+    private WrdShow? _wrd;
+
+    /// <summary>The screen of the words and pictures; null when the song has none.</summary>
+    [ObservableProperty]
+    public partial WrdScreen? WrdScreen { get; set; }
+
+    [ObservableProperty]
+    public partial int WrdRevision { get; set; }
 
     /// <summary>
     /// Whether the display gets room of its own. Off means it takes the height of the
@@ -1752,6 +1763,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string said = Glosa.Core.Text.TitleText.Tidy(
             sequence.Copyright.Length > 0 ? sequence.Copyright : sequence.Comment);
 
+        // Read here rather than on the UI thread: the pictures take a moment to unpack.
+        var wrdProblems = new List<string>();
+        WrdShow? wrd = WrdShow.Load(item.Path, sequence, wrdProblems.Add);
+
         // Until the plugins load, their ports are not all listed. Waited for here, off the UI thread.
         Backends.MidiOutputs?.WaitUntilListed();
 
@@ -1761,6 +1776,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         (PortMapViewModel map, DeviceName?[]? toOpen) = Dispatcher.UIThread.Invoke(() =>
         {
             SongInfo = said.Length > 0 ? said : NothingSaid;
+            _wrd = wrd;
+            WrdScreen = wrd?.Screen;
+            foreach (string problem in wrdProblems) Note(string.Format(Strings.NoteWrdProblem, problem));
             RefreshDevices();
             PortMapViewModel chosen = MapFor(module);
             return (chosen, OutputsToOpen(chosen));
@@ -2727,6 +2745,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         bool stopped = _player.Sequencer.State == PlaybackState.Stopped;
         DurationMs = SongDurationMs();
         if (!Scrubbing) PositionMs = stopped ? 0 : _player.Sequencer.PositionUs / 1000.0;
+
+        if (_wrd is { } wrd)
+        {
+            // Stopped, it stays as the song left it.
+            if (!stopped) wrd.MoveTo(_player.Sequencer.PositionUs);
+            WrdRevision = wrd.Screen.Revision;
+        }
 
         // Read off the clock rather than pushed from the sequencer: the state can change
         // without anything here asking for it (a song ends, a protection stop fires), and the

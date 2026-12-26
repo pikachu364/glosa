@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private static readonly (string Key, string Title, Size Size, Func<Control> Build)[] Panes =
     [
         ("monitor", Strings.PaneMonitor, new Size(705, 411), () => new MonitorView()),
+        ("wrd", Strings.PaneWrd, new Size(652, 412), () => new WrdView()),
         ("debug", Strings.PaneDebug, new Size(660, 440), () => new DebugView()),
     ];
 
@@ -326,6 +327,8 @@ public partial class MainWindow : Window
     private async void OnOpenAbout(object? sender, RoutedEventArgs e) => await new AboutWindow().ShowDialog(this);
 
     private void OnOpenMonitor(object? sender, RoutedEventArgs e) => OpenPane("monitor");
+
+    private void OnOpenWrd(object? sender, RoutedEventArgs e) => OpenPane("wrd");
 
     private void OnOpenDebug(object? sender, RoutedEventArgs e) => OpenPane("debug");
 

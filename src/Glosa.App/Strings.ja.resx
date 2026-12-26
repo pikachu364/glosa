@@ -431,6 +431,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="MenuWindow" xml:space="preserve">
     <value>ウィンドウ(_W)</value>
   </data>
+  <data name="MenuWrd" xml:space="preserve">
+    <value>歌詞と画像...</value>
+  </data>
   <data name="MonitorChord" xml:space="preserve">
     <value>コード</value>
   </data>
@@ -638,6 +641,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="NoteUseModuleNextSong" xml:space="preserve">
     <value>出力音源: {0}（次の曲から反映されます）</value>
   </data>
+  <data name="NoteWrdProblem" xml:space="preserve">
+    <value>歌詞と画像: {0}</value>
+  </data>
   <data name="OrderFileName" xml:space="preserve">
     <value>ファイル名順</value>
   </data>
@@ -658,6 +664,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="PaneMonitor" xml:space="preserve">
     <value>演奏モニタ</value>
+  </data>
+  <data name="PaneWrd" xml:space="preserve">
+    <value>歌詞と画像</value>
   </data>
   <data name="PickAudioPlugin" xml:space="preserve">
     <value>オーディオプラグインを開く</value>
@@ -1058,5 +1067,8 @@ Shift キーを押しながらドラッグで微調整</value>
   </data>
   <data name="UnexpectedErrorTitle" xml:space="preserve">
     <value>エラーが起きました</value>
+  </data>
+  <data name="WrdNothing" xml:space="preserve">
+    <value>WRD の歌詞や MAG の画像がある曲を演奏すると、ここに表示します。</value>
   </data>
 </root>

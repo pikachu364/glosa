@@ -69,6 +69,12 @@
   <data name="M3uTooLarge" xml:space="preserve">
     <value>M3U ファイルが大きすぎます</value>
   </data>
+  <data name="MagBroken" xml:space="preserve">
+    <value>画像が壊れているか、MAG 形式ではありません</value>
+  </data>
+  <data name="MagTooManyColours" xml:space="preserve">
+    <value>16 色より多い画像は表示できません</value>
+  </data>
   <data name="NotUtf8" xml:space="preserve">
     <value>ファイルが UTF-8 ではありません</value>
   </data>
@@ -89,6 +95,9 @@
   </data>
   <data name="RuleUnreadable" xml:space="preserve">
     <value>'{0}' は規則として読めません (読めないフィールドは0として登録します)</value>
+  </data>
+  <data name="WrdPictureMissing" xml:space="preserve">
+    <value>曲と同じ場所に画像がありません</value>
   </data>
   <data name="YamlTooDeep" xml:space="preserve">
     <value>ファイルの入れ子が {0} 段より深くなっています</value>
