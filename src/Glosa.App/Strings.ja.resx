@@ -383,6 +383,15 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="LcdEnlarge" xml:space="preserve">
     <value>拡大する</value>
   </data>
+  <data name="LcdGreen" xml:space="preserve">
+    <value>黄緑</value>
+  </data>
+  <data name="LcdOrange" xml:space="preserve">
+    <value>オレンジ</value>
+  </data>
+  <data name="LcdStandard" xml:space="preserve">
+    <value>標準</value>
+  </data>
   <data name="MenuAbout" xml:space="preserve">
     <value>バージョン情報...</value>
   </data>
@@ -934,6 +943,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="SettingsLanguage" xml:space="preserve">
     <value>言語 (Language)</value>
+  </data>
+  <data name="SettingsLcd" xml:space="preserve">
+    <value>液晶パネルの色</value>
   </data>
   <data name="SettingsLoopCount" xml:space="preserve">
     <value>無限ループの繰り返し回数</value>

@@ -268,6 +268,18 @@
         <Setter Property="UnlitBrush" Value="#FF1D2330" />
     </Style>
 
+    <!-- Backlit, as the modules' own displays are: dark dots on a lit ground. -->
+    <Style Selector="c|LcdPanel[Look=Orange]">
+        <Setter Property="Background" Value="#FFFF6300" />
+        <Setter Property="Foreground" Value="#FF100600" />
+        <Setter Property="UnlitBrush" Value="#FFD74E00" />
+    </Style>
+    <Style Selector="c|LcdPanel[Look=Green]">
+        <Setter Property="Background" Value="#FF96CD2D" />
+        <Setter Property="Foreground" Value="#FF12160E" />
+        <Setter Property="UnlitBrush" Value="#FF8CC22C" />
+    </Style>
+
     <!--
       The display sits in a recess: ink inside, which is darker than the window everywhere
       the display appears, so the shape is its own edge. No line — the transport beside it

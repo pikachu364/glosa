@@ -32,6 +32,9 @@ public sealed class EnumLabelConverter : IValueConverter
         [PlaybackPriority.High] = Strings.PriorityHigh,
         [KeyboardLook.Dark] = Strings.KeyboardDark,
         [KeyboardLook.Light] = Strings.KeyboardLight,
+        [LcdLook.Standard] = Strings.LcdStandard,
+        [LcdLook.Orange] = Strings.LcdOrange,
+        [LcdLook.Green] = Strings.LcdGreen,
 
         // The transfer-rate choices are plain numbers, and a boxed int never matches a
         // boxed enum, so they can share the table.

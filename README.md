@@ -31,7 +31,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
   - With an MU100 or later as the output module, songs for the MU50, MU80 and MU90 are played with MU Basic.
 - **Capital Tone Fallback (CTF)** — On the SC-55mkII and later Sound Canvas models, plays tones the model lacks with a close tone, as the SC-55 does.
 - **LCD panel** — Reproduces the module's LCD (16 characters × 2 lines of text and a 16 × 16 dot picture).
-  When no picture is shown, it becomes a level meter.
+  When no picture is shown, it becomes a level meter. **LCD panel color** in Preferences chooses its color.
 - **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name.
 - **Words and pictures** — Shows the lyrics inside a MIDI file, the words of MIMPI's WRD files and pictures in the MAG format as the song plays (**Window → Words and Pictures...**).
   Put a `.wrd` or `.mag` of the song's name in its folder or archive.

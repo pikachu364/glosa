@@ -206,8 +206,9 @@
                                   IsChecked="{Binding LcdEnlarged, Mode=TwoWay}" />
                     </ContextMenu>
                 </Border.ContextMenu>
-                <!-- The colours come from the theme; see Themes/Dark.axaml. -->
+                <!-- The colours come from the theme, by Look; see Themes/Dark.axaml. -->
                 <c:LcdPanel Enlarged="{Binding LcdEnlarged}"
+                            Look="{Binding LcdLook}"
                             Panel="{Binding Panel}"
                             Parts="{Binding PartCount}"
                             Revision="{Binding PanelRevision}" />
