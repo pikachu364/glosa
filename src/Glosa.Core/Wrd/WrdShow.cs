@@ -66,7 +66,7 @@ public sealed class WrdShow
         string? script = null;
         MagImage? cover = null;
         string name = Path.GetFileNameWithoutExtension(songPath);
-        IReadOnlyList<string> beside = FilesBeside(songPath);
+        IReadOnlyList<string> beside = SongStore.FilesBeside(songPath);
 
         if (Find(beside, name + ".wrd") is { } wrd)
         {
@@ -106,31 +106,6 @@ public sealed class WrdShow
 
     private static bool IsUnreadable(Exception ex)
         => ex is IOException or InvalidDataException or UnauthorizedAccessException;
-
-    /// <summary>
-    /// The files in the song's folder, or in its folder inside an archive.
-    /// </summary>
-    /// <remarks>
-    /// Listed rather than asked for by name: the names come from MS-DOS, where case did not
-    /// matter, and on Linux it does.
-    /// </remarks>
-    private static IReadOnlyList<string> FilesBeside(string songPath)
-    {
-        string folder = Path.GetDirectoryName(Path.GetFullPath(songPath)) ?? string.Empty;
-        string archive = SongStore.FileOf(Path.GetFullPath(songPath));
-        try
-        {
-            if (archive == Path.GetFullPath(songPath))
-                return [.. Directory.EnumerateFiles(folder)];
-            return [.. SongStore.List(archive).Select(entry => SongStore.Combine(archive, entry))
-                                .Where(path => string.Equals(Path.GetDirectoryName(path), folder,
-                                                             StringComparison.OrdinalIgnoreCase))];
-        }
-        catch (Exception ex) when (IsUnreadable(ex))
-        {
-            return [];
-        }
-    }
 
     private static string? Find(IReadOnlyList<string> files, string name)
         => files.FirstOrDefault(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase));

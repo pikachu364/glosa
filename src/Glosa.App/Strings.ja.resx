@@ -335,6 +335,15 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="DeviceMissing" xml:space="preserve">
     <value>{0}（見つかりません）</value>
   </data>
+  <data name="DocumentChoose" xml:space="preserve">
+    <value>表示する文書</value>
+  </data>
+  <data name="DocumentNothing" xml:space="preserve">
+    <value>説明の文書が付いている曲を演奏すると、ここに表示します。</value>
+  </data>
+  <data name="DocumentUnreadable" xml:space="preserve">
+    <value>{0} を表示できません: {1}</value>
+  </data>
   <data name="ExportM3u" xml:space="preserve">
     <value>M3U に書き出す</value>
   </data>
@@ -385,6 +394,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="MenuDebug" xml:space="preserve">
     <value>デバッグ...</value>
+  </data>
+  <data name="MenuDocument" xml:space="preserve">
+    <value>ドキュメント...</value>
   </data>
   <data name="MenuExit" xml:space="preserve">
     <value>終了</value>
@@ -661,6 +673,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="PaneDebug" xml:space="preserve">
     <value>デバッグ</value>
+  </data>
+  <data name="PaneDocument" xml:space="preserve">
+    <value>ドキュメント</value>
   </data>
   <data name="PaneMonitor" xml:space="preserve">
     <value>演奏モニタ</value>

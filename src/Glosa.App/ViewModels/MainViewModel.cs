@@ -705,6 +705,30 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     public partial int WrdRevision { get; set; }
 
+    /// <summary>The documents that came with the song, the one to read first at the top.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<DocumentChoice> Documents { get; set; } = [];
+
+    [ObservableProperty]
+    public partial DocumentChoice? SelectedDocument { get; set; }
+
+    /// <summary>What the chosen document says, or why it cannot be shown.</summary>
+    [ObservableProperty]
+    public partial string DocumentBody { get; set; } = string.Empty;
+
+    partial void OnSelectedDocumentChanged(DocumentChoice? value)
+    {
+        try
+        {
+            DocumentBody = value is null ? string.Empty : Glosa.Core.Text.SongDocuments.Read(value.Path);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException
+                                      or UnauthorizedAccessException)
+        {
+            DocumentBody = string.Format(Strings.DocumentUnreadable, value, ex.Message);
+        }
+    }
+
     /// <summary>
     /// Whether the display gets room of its own. Off means it takes the height of the
     /// transport beside it, which is how it starts; the display's own context menu turns
@@ -1767,6 +1791,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var wrdProblems = new List<string>();
         WrdShow? wrd = WrdShow.Load(item.Path, sequence, wrdProblems.Add);
 
+        DocumentChoice[] documents =
+            [.. Glosa.Core.Text.SongDocuments.Find(item.Path).Select(path => new DocumentChoice(path))];
+
         // Until the plugins load, their ports are not all listed. Waited for here, off the UI thread.
         Backends.MidiOutputs?.WaitUntilListed();
 
@@ -1778,6 +1805,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             SongInfo = said.Length > 0 ? said : NothingSaid;
             _wrd = wrd;
             WrdScreen = wrd?.Screen;
+            Documents = documents;
+            SelectedDocument = documents.FirstOrDefault();
             foreach (string problem in wrdProblems) Note(string.Format(Strings.NoteWrdProblem, problem));
             RefreshDevices();
             PortMapViewModel chosen = MapFor(module);

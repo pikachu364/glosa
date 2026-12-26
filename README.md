@@ -30,6 +30,8 @@ It also emulates one module on another, using TMIDI Player's definition files.
 - **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name.
 - **Words and pictures** — Shows the words of MIMPI's WRD files and pictures in the MAG format as the song plays (**Window → Words and Pictures...**).
   Put a `.wrd` or `.mag` of the song's name in its folder or archive.
+- **Documents** — Shows the documents that come with a song (`.doc`, `.txt`, `.hed` and others; **Window → Documents...**).
+  They change with the song, and when there are several you choose from a list. Those inside an archive are read as they are.
 - **Tabbed playlists** — Several playlists can be open in tabs.
 - Seeking, the keyboard's media keys, and starting playback when files are dropped or opened from a file manager.
 

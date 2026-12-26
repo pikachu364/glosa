@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     [
         ("monitor", Strings.PaneMonitor, new Size(705, 411), () => new MonitorView()),
         ("wrd", Strings.PaneWrd, new Size(652, 412), () => new WrdView()),
+        ("document", Strings.PaneDocument, new Size(660, 560), () => new DocumentView()),
         ("debug", Strings.PaneDebug, new Size(660, 440), () => new DebugView()),
     ];
 
@@ -329,6 +330,8 @@ public partial class MainWindow : Window
     private void OnOpenMonitor(object? sender, RoutedEventArgs e) => OpenPane("monitor");
 
     private void OnOpenWrd(object? sender, RoutedEventArgs e) => OpenPane("wrd");
+
+    private void OnOpenDocument(object? sender, RoutedEventArgs e) => OpenPane("document");
 
     private void OnOpenDebug(object? sender, RoutedEventArgs e) => OpenPane("debug");
 

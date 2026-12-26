@@ -36,6 +36,9 @@
   <data name="DefineUnknownInitializeType" xml:space="preserve">
     <value>{0}: initializeType {1} — must be one of {2}</value>
   </data>
+  <data name="DocumentNotText" xml:space="preserve">
+    <value>it is not a text file</value>
+  </data>
   <data name="FileReadOnly" xml:space="preserve">
     <value>The file is read-only</value>
   </data>

@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Glosa.App"
+             xmlns:vm="using:Glosa.App.ViewModels"
+             x:Class="Glosa.App.Views.DocumentView"
+             x:DataType="vm:MainViewModel">
+    <DockPanel>
+        <ComboBox DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Stretch"
+                  ItemsSource="{Binding Documents}" SelectedItem="{Binding SelectedDocument}"
+                  IsVisible="{Binding Documents.Count}"
+                  AutomationProperties.Name="{x:Static l:Strings.DocumentChoose}" />
+        <!--
+          A fixed pitch and no wrapping: the documents are laid out by hand for a screen of 80
+          columns, with rules and tables made of characters.
+        -->
+        <TextBox Name="Body" Text="{Binding DocumentBody, Mode=OneWay}" IsReadOnly="True"
+                 AcceptsReturn="True" TextWrapping="NoWrap" FontSize="14"
+                 FontFamily="MS Gothic, Osaka-Mono, Noto Sans Mono CJK JP, IPAGothic, Hiragino Sans, monospace"
+                 PlaceholderText="{x:Static l:Strings.DocumentNothing}"
+                 VerticalContentAlignment="Top"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="{x:Static l:Strings.PaneDocument}" />
+    </DockPanel>
+</UserControl>

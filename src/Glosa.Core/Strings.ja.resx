@@ -33,6 +33,9 @@
   <data name="DefineUnknownInitializeType" xml:space="preserve">
     <value>{0}: initializeType {1} — {2} のどれかを指定してください</value>
   </data>
+  <data name="DocumentNotText" xml:space="preserve">
+    <value>テキストファイルではありません</value>
+  </data>
   <data name="FileReadOnly" xml:space="preserve">
     <value>ファイルが読み取り専用です</value>
   </data>

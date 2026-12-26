@@ -94,6 +94,15 @@ namespace Glosa.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to it is not a text file.
+        /// </summary>
+        internal static string DocumentNotText {
+            get {
+                return ResourceManager.GetString("DocumentNotText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The file is read-only.
         /// </summary>
         internal static string FileReadOnly {

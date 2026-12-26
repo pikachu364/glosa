@@ -948,6 +948,33 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Document to show.
+        /// </summary>
+        public static string DocumentChoose {
+            get {
+                return ResourceManager.GetString("DocumentChoose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shows the documents that come with a song when it plays..
+        /// </summary>
+        public static string DocumentNothing {
+            get {
+                return ResourceManager.GetString("DocumentNothing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} cannot be shown: {1}.
+        /// </summary>
+        public static string DocumentUnreadable {
+            get {
+                return ResourceManager.GetString("DocumentUnreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Export as M3U.
         /// </summary>
         public static string ExportM3u {
@@ -1097,6 +1124,15 @@ namespace Glosa.App {
         public static string MenuDebug {
             get {
                 return ResourceManager.GetString("MenuDebug", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Documents....
+        /// </summary>
+        public static string MenuDocument {
+            get {
+                return ResourceManager.GetString("MenuDocument", resourceCulture);
             }
         }
         
@@ -1925,6 +1961,15 @@ namespace Glosa.App {
         public static string PaneDebug {
             get {
                 return ResourceManager.GetString("PaneDebug", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Documents.
+        /// </summary>
+        public static string PaneDocument {
+            get {
+                return ResourceManager.GetString("PaneDocument", resourceCulture);
             }
         }
         
