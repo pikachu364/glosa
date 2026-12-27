@@ -264,6 +264,7 @@ dotnet run --project src/Glosa.Cli -- detect src/Glosa.App/define.yaml song1.mid
 - 中央のビューは、初めて出すときに作り、あとは表示・非表示を切り替える（`MainWindow.ShowPane`）。標準の並びでは作らないので、負担は無い。
 - 再生ボタン・シークバー・マスター音量は `TransportView`・`SeekBarView`・`MasterVolumeView` に分け、両方の並びで使う。
 - ステータスバーは出さない。内容は曲の情報に出し、全文はそのツールチップに出す。
+- 規格のランプは、対象音源の `initializeType` で決まる（`TargetStandard`）。各社のロゴは商標なので使わず、文字で出す。
 - テンポ・小節・拍は `BarMap.PlaceAt` が出す。SMPTE の曲には小節が無いので「-」になる。
 
 ## ステータスバーとメッセージ

@@ -26,6 +26,24 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,0,14,0" />
         </Style>
+        <!-- Out, a lamp is a faint print on the glass; lit, it is turned inside out. -->
+        <Style Selector="Border.lamp">
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.glass Border.lamp TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Opacity" Value="0.2" />
+        </Style>
+        <Style Selector="Border.glass Border.lamp.lit">
+            <Setter Property="Background" Value="{Binding #Display.Foreground}" />
+        </Style>
+        <Style Selector="Border.glass Border.lamp.lit TextBlock">
+            <Setter Property="Foreground" Value="{Binding #Display.Background}" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="Auto,*">
@@ -41,7 +59,7 @@
             <!-- The tooltip is the whole of the status bar, which this stands in for. -->
             <Border Classes="bezel" ToolTip.Tip="{Binding Status}">
                 <Border Classes="glass" Background="{Binding #Display.Background}" Padding="9,4" ClipToBounds="True">
-                    <Grid RowDefinitions="*,*,*">
+                    <Grid RowDefinitions="*,*,*,*">
                         <DockPanel>
                             <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutTitle}" />
                             <TextBlock Text="{Binding NowPlaying}" FontSize="15" FontWeight="SemiBold"
@@ -66,6 +84,16 @@
                             <TextBlock Classes="name" Text="{Binding FormatText}" />
                             <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutMap}" />
                             <TextBlock Classes="name" Text="{Binding MapText}" />
+                        </StackPanel>
+                        <!-- What the song was written for, and what came with it. -->
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="4" Margin="0,2,0,1">
+                            <Border Classes="lamp" Classes.lit="{Binding IsXg}"><TextBlock Text="XG" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding IsGs}"><TextBlock Text="GS" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding IsGm}"><TextBlock Text="MIDI" /></Border>
+                            <Panel Width="12" />
+                            <Border Classes="lamp" Classes.lit="{Binding HasWrd}"><TextBlock Text="WRD" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding HasLyrics}"><TextBlock Text="LYRIC" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding HasDocument}"><TextBlock Text="DOC" /></Border>
                         </StackPanel>
                     </Grid>
                 </Border>

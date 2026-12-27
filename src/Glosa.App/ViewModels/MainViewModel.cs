@@ -722,7 +722,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>The screen of the words and pictures; null when the song has none.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NothingToShow))]
+    [NotifyPropertyChangedFor(nameof(NothingToShow), nameof(HasWrd))]
     public partial WrdScreen? WrdScreen { get; set; }
 
     [ObservableProperty]
@@ -733,7 +733,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// be looked at and shows its own.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NothingToShow))]
+    [NotifyPropertyChangedFor(nameof(NothingToShow), nameof(HasLyrics))]
     public partial SongLyrics? Lyrics { get; set; }
 
     /// <summary>How much of <see cref="Lyrics"/> has been sung.</summary>
@@ -745,6 +745,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>The documents that came with the song, the one to read first at the top.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDocument))]
     public partial IReadOnlyList<DocumentChoice> Documents { get; set; } = [];
 
     [ObservableProperty]
@@ -1011,6 +1012,34 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>The module on the end of the outputs, as the status bar says it.</summary>
     [ObservableProperty]
     public partial string OutputText { get; set; } = NothingSaid;
+
+    /// <summary>
+    /// How the module the song was written for is reset, which says the standard it speaks:
+    /// one of <see cref="InitializeType"/>, or null when it speaks none of them.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsXg), nameof(IsGs), nameof(IsGm))]
+    public partial string? TargetStandard { get; set; }
+
+    /// <summary>The lamps of the classic layout's readout.</summary>
+    public bool IsXg => Speaks(InitializeType.XG);
+
+    /// <inheritdoc cref="IsXg"/>
+    public bool IsGs => Speaks(InitializeType.GS) || Speaks(InitializeType.SC88);
+
+    /// <inheritdoc cref="IsXg"/>
+    public bool IsGm => Speaks(InitializeType.GM);
+
+    private bool Speaks(string standard)
+        => string.Equals(TargetStandard, standard, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a <c>.wrd</c> or a <c>.mag</c> came with the song.</summary>
+    public bool HasWrd => WrdScreen is not null;
+
+    /// <summary>Whether the song's own lyrics are there to show.</summary>
+    public bool HasLyrics => Lyrics is not null;
+
+    public bool HasDocument => Documents.Count > 0;
 
     /// <summary>Where the bars of the song playing fall.</summary>
     private BarMap? _bars;
@@ -2151,6 +2180,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string target = _moduleInForce.Length > 0
             ? Bracket(_moduleInForce, _moduleDetected) : NothingSaid;
         (MapText, TargetText, OutputText) = (map, target, use);
+        TargetStandard = _define.InitializeTypeOf(_moduleInForce);
 
         string emulation = DefinitionPath is not null && _moduleInForce.Length > 0
             ? _player.EmulationLabel

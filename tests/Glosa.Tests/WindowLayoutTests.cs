@@ -108,6 +108,20 @@ public class WindowLayoutTests : ConfigFolder
     }
 
     [Theory]
+    [InlineData("XG", true, false, false)]
+    [InlineData("GS", false, true, false)]
+    [InlineData("SC88", false, true, false)]
+    [InlineData("gm", false, false, true)]
+    [InlineData("MT32", false, false, false)]
+    [InlineData(null, false, false, false)]
+    public void TheLampsSayTheStandardTheTargetSpeaks(string? type, bool xg, bool gs, bool gm) => Headless.Run(() =>
+    {
+        using var model = new MainViewModel { TargetStandard = type };
+
+        Assert.Equal((xg, gs, gm), (model.IsXg, model.IsGs, model.IsGm));
+    });
+
+    [Theory]
     [InlineData("a.mid", 0, "SMF 0")]
     [InlineData("a.rmi", 1, "SMF 1")]
     [InlineData("a.rcp", 1, "RCP")]
