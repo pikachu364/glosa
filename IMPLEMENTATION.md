@@ -541,6 +541,19 @@ RCP を変換する `RCPCV.DLL` は Windows 専用なので、変換は自前で
 - 拍子・調・Cue Point のメタイベントは出さない。Glosa はどれも演奏に使わず、Cue Point の文字は対象音源の判別に混ざってしまう。
 - 外部の音色ファイル（CM6・GSD）と MCP には対応していない。
 
+## そのほかのシーケンサー（MCP / MM2 / MM3 / SSW / SEQ）
+
+- `Pc98/` で SMF のバイト列に変換し、レコンポーザと同じく `SmfReader` に渡す。見分けは拡張子でなく中身。`M1`（MCP）と `SEQ` は短い目印なので、チャンネルや塊の大きさがファイルに合うかも見る。
+- どれも作者による形式の資料がない。MIMPI V4.27 の読み方を逆アセンブルで調べ、手元の曲で最後までずれずに読めることを確かめた。SEQ の楽器番号とキーの対応（`SeqReader.InstrumentKeys`）は、形式の決まりとして MIMPI の読み方に合わせた。**コードと文は写していない。MIMPI で実際に鳴らした結果とは比べていない。**
+- `SongBuilder` が SMF を組み立てる。MCP・SEQ・MM2・SSW の音は「音程・次までの時間・長さ」で、同じトラックで同じ音がまだ鳴っている間に来た音は、鳴らし直さずに延ばす（タイ）。音の終わりは、同じ時刻のほかの出来事より先に出す。
+  音の長さは、MCP・SEQ・SSW では書かれた値 +1 ティック、MM2 では書かれた値のまま。
+- テンポは曲のテンポの 64 分のいくつかで書かれる。だんだん変わる指定もあり、変わる速さは MCP・SEQ と MM2 で違う。
+- MCP と SEQ のチャンネルは 0 始まりで、MT-32 の並び（パート 1 が 2ch）になる。リズムのトラックはパターンの番号の並び。
+- MM2 の 80〜8F（音源の設定）は、GS 用と LA 音源用で意味が違い、ヘッダーには区別がない。LA 音源ではあり得ない値があれば GS 用とみなす（`Mm2Reader.IsForGs`）。LA 用の 8B〜8F は、使っている曲が手元になく、確かめていない。
+- MM3 は全トラックが 1 本の並びで、位置は小節の頭から数える。
+- SSW は Ver5 だけを読む。ほかの版は並びが違い、確かめる曲がないので、対応していないと伝えて断る。HELLO! MUSIC! 98 の MM2 も並びが違い、読まない。
+- MCP・SEQ が名前で指す外の音色ファイル（MTD など）は読まない。
+
 ## 設定の保存
 
 ```
@@ -767,7 +780,7 @@ SkiaSharp の Windows 版のものだけで 100 MB ある。deps.json にはネ�
 - `install.cmd` はプログラムを動かさず、HKCU（このユーザーだけ）に登録する。管理者は要らない。
   はじめに登録する内容を示し、登録するかを `[y/N]` で聞く（既定はしない）。
   先に `uninstall.ps1 -RegistrationsOnly`（登録を消すだけで、何も聞かず何も表示しない）を実行するので、フォルダを移動したあとにもう一度実行すれば、そのまま入れ直しになる。
-  - 種類ごとの ProgID（`Glosa.MIDI`・`Glosa.RMI`・`Glosa.RCP`・`Glosa.SNG`）を作り、拡張子の `OpenWithProgids` に足す。拡張子の既定の値と、利用者が選んだ既定（UserChoice）には触れない。Windows は既定を利用者に選ばせる作りで、Glosa は候補に並ぶだけ。
+  - 種類ごとの ProgID（`Glosa.MIDI`・`Glosa.RMI`・`Glosa.RCP`・`Glosa.SNG`・`Glosa.Sequencer`）を作り、拡張子の `OpenWithProgids` に足す。拡張子の既定の値と、利用者が選んだ既定（UserChoice）には触れない。Windows は既定を利用者に選ばせる作りで、Glosa は候補に並ぶだけ。
   - `Applications\glosa.exe`（「プログラムから開く」に出る名前と `SupportedTypes`）、`RegisteredApplications` と `Software\Glosa\Capabilities`（設定の「既定のアプリ」の一覧）、スタートメニューのショートカット。
   - 開くコマンドは `"glosa.exe" "%1"`。複数のファイルを選んで開くと、Explorer はファイルの数だけ起動し、`SingleInstance` が起動中の Glosa に順に渡す。1 回の起動にまとめる静的な方法（`MultiSelectModel`、`.exe` の DropTarget）は試したが使えなかった。
 - **書庫（LZH・ZIP）は登録しない。** ZIP は Explorer 自身の圧縮フォルダで、「開ける」を言う手段が「プログラムから開く」への登録しかなく、書庫を開く道具のように並んでしまう。
@@ -779,14 +792,14 @@ SkiaSharp の Windows 版のものだけで 100 MB ある。deps.json にはネ�
 ### macOS のアプリのバンドル
 
 - `Info.plist` の書類の種類が、Finder で「このアプリケーションで開く」に Glosa を出す。
-  MIDI はシステムが型を持っているのでそれを使い、RCP・RMI・SNG・LZH は型を宣言する。
+  MIDI はシステムが型を持っているのでそれを使い、RCP・RMI・SNG・そのほかのシーケンサーの曲・LZH は型を宣言する。
   書庫とフォルダは「代わりに開けるもの」（`Alternate`）で、ZIP の既定のアプリにはならない。
-  SNG も `Alternate` にする。`.sng` はほかのソフトも別の形式に使う拡張子なので。
+  SNG とそのほかのシーケンサーの曲（`.mcp`・`.mm2`・`.mm3`・`.ssw`・`.seq`）も `Alternate` にする。ほかのソフトも別の形式に使う拡張子なので。
 - 公証（notarization）はしていない。Developer ID で署名するなら `codesign` の署名者を替え、Hardened Runtime と `notarytool` を足す。
 
 ### Linux の `install.sh`・`uninstall.sh`
 
-- `install.sh` はホームの中だけに書く。アプリケーションの一覧（デスクトップエントリー）、アイコン、システムが知らない書類の種類（RMI・RCP・SNG）を登録し、ファイルマネージャの「別のアプリケーションで開く」に Glosa を出す。
+- `install.sh` はホームの中だけに書く。アプリケーションの一覧（デスクトップエントリー）、アイコン、システムが知らない書類の種類（RMI・RCP・SNG・そのほかのシーケンサーの曲）を登録し、ファイルマネージャの「別のアプリケーションで開く」に Glosa を出す。
   アイコンは `tools/icon/` の SVG をそのまま使い、小さいサイズには `glosa-small.svg` を使う。
   はじめに登録する内容を示し、登録するかを `[y/N]` で聞く（既定はしない）。
   先に `uninstall.sh --registrations-only`（登録を消すだけで、何も聞かず何も表示しない）を実行するので、フォルダを移動したあとにもう一度実行すれば、そのまま入れ直しになる。

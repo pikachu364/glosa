@@ -65,7 +65,7 @@
                 <string>io.github.hsshss.glosa.rcp</string>
             </array>
         </dict>
-        <!-- Other programs use .sng for files of their own, so Glosa only offers to open it. -->
+        <!-- Other programs use .sng and the like for files of their own, so Glosa only offers to open them. -->
         <dict>
             <key>CFBundleTypeName</key>
             <string>Ballade Song</string>
@@ -76,6 +76,18 @@
             <key>LSItemContentTypes</key>
             <array>
                 <string>io.github.hsshss.glosa.sng</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Sequencer Song</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>io.github.hsshss.glosa.sequencer</string>
             </array>
         </dict>
         <dict>
@@ -159,6 +171,27 @@
                 <key>public.filename-extension</key>
                 <array>
                     <string>sng</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>io.github.hsshss.glosa.sequencer</string>
+            <key>UTTypeDescription</key>
+            <string>Sequencer Song</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>mcp</string>
+                    <string>mm2</string>
+                    <string>mm3</string>
+                    <string>ssw</string>
+                    <string>seq</string>
                 </array>
             </dict>
         </dict>

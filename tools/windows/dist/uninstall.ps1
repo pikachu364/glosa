@@ -46,6 +46,7 @@ $types = @{
     'Glosa.RMI'  = , '.rmi'
     'Glosa.RCP'  = '.rcp', '.r36', '.g18', '.g36'
     'Glosa.SNG'  = , '.sng'
+    'Glosa.Sequencer' = '.mcp', '.mm2', '.mm3', '.ssw', '.seq'
 }
 foreach ($id in $types.Keys) {
     # A key with nothing left in it was made for Glosa alone: the extension's list, and the

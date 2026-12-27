@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Glosa.Core.Archives;
+using Glosa.Core.Pc98;
 using Glosa.Core.Rcp;
 using Glosa.Core.Sng;
 using Glosa.Core.Text;
@@ -103,6 +104,7 @@ public static class SmfReader
         => (data.Length >= 4 && BinaryPrimitives.ReadUInt32BigEndian(data) == MThd)
            || RcpConverter.IsRecomposer(data)
            || SngConverter.IsSng(data)
+           || Pc98Song.IsSong(data)
            || IsRmi(data);
 
     /// <summary>
@@ -117,6 +119,8 @@ public static class SmfReader
             return Read(RcpConverter.ToSmf(data, infiniteLoopRepeatCount), infiniteLoopRepeatCount);
         if (SngConverter.IsSng(data))
             return Read(SngConverter.ToSmf(data), infiniteLoopRepeatCount);
+        if (Pc98Song.IsSong(data))
+            return Read(Pc98Song.ToSmf(data, infiniteLoopRepeatCount), infiniteLoopRepeatCount);
 
         List<Range> bodies = ReadChunks(data, out int format, out int division);
 
@@ -163,6 +167,9 @@ public static class SmfReader
                                infiniteLoopRepeatCount);
         if (SngConverter.IsSng(data))
             return ReadSummary(SngConverter.ToSmf(data), openingMessages, infiniteLoopRepeatCount);
+        if (Pc98Song.IsSong(data))
+            return ReadSummary(Pc98Song.ToSmf(data, infiniteLoopRepeatCount), openingMessages,
+                               infiniteLoopRepeatCount);
 
         List<Range> bodies = ReadChunks(data, out _, out int division);
 

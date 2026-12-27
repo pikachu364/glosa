@@ -7,7 +7,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
 
 > [!NOTE]
 > This is an **unofficial version** of [Glosa by hsshss](https://github.com/hsshss/glosa) with features of its own added.
-> The main ones are playing Ballade (`.sng`) files, showing lyrics, pictures and documents, black and white keys in the monitor, and a "Classic" layout with everything in one window.
+> The main ones are playing Ballade (`.sng`) and other sequencers' files, showing lyrics, pictures and documents, black and white keys in the monitor, and a "Classic" layout with everything in one window.
 > Please report problems in this version [here](https://github.com/pikachu364/glosa/issues), not to the original project.
 
 ![The main window: the playlist shows the target module detected for each song, and the LCD panel shows the song's text and dot picture](images/main-window.png)
@@ -20,6 +20,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
   - Standard MIDI Files (`.mid` `.midi` `.rmi`)
   - Recomposer files (`.rcp` `.r36` `.g18` `.g36`)
   - Ballade files (`.sng`)
+  - Files of other Japanese sequencers: the first RCM (`.mcp`), Micro Musician 2 and 3 (`.mm2`, `.mm3`), Singer Song Writer 5 (`.ssw`), and Geitassha (`.seq`)
   - Songs inside ZIP and LZH archives, played as they are, without unpacking
 - **Target module detection** — Tells which module a song was written for (its target module) from the file name, song title, folder path and attached text.
   Which of these are used, and in what order, is chosen in Preferences. When the names give no answer, the song's MIDI data is looked at too.
@@ -69,7 +70,7 @@ No .NET runtime is needed (the release carries its own).
 The releases are on the GitHub releases page.
 
 - **Windows** — Unpack `glosa-<version>-win-x64.zip` (`win-arm64` for ARM) anywhere you like, and run `glosa.exe` inside.
-  Running `install.cmd` inside puts Glosa in the Start menu, and lets Glosa be chosen under "Open with" for MIDI, RCP and SNG files.
+  Running `install.cmd` inside puts Glosa in the Start menu, and lets Glosa be chosen under "Open with" for MIDI files and sequencer songs.
   The program stays where it is; only the registrations are made (no administrator rights are needed). If you move the folder, run `install.cmd` again.
   To uninstall, remove the registrations with `uninstall.cmd`, then delete the folder.
   - As it is not signed, the first time it is run Windows says it protected your PC. Press **More info**, then **Run anyway**. If `install.cmd` shows a security warning, press **Run** there too. Ticking "Unblock" in the zip file's properties before unpacking it keeps both from appearing.

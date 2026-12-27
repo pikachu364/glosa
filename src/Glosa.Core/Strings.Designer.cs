@@ -283,6 +283,33 @@ namespace Glosa.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The song data is broken.
+        /// </summary>
+        internal static string SequencerBroken {
+            get {
+                return ResourceManager.GetString("SequencerBroken", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The song has nothing to play.
+        /// </summary>
+        internal static string SequencerNoNotes {
+            get {
+                return ResourceManager.GetString("SequencerNoNotes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This version of the format is not supported.
+        /// </summary>
+        internal static string SequencerVersion {
+            get {
+                return ResourceManager.GetString("SequencerVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to &apos;{0}&apos; cannot be read as a rule (unreadable fields are registered as 0).
         /// </summary>
         internal static string RuleUnreadable {

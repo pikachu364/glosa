@@ -166,6 +166,7 @@ public class WindowLayoutTests : ConfigFolder
     [InlineData("a.rmi", 1, "SMF 1")]
     [InlineData("a.rcp", 1, "RCP")]
     [InlineData("a.SNG", 1, "SNG")]
+    [InlineData("a.mm2", 1, "MM2")]
     public void TheFormatIsTheKindOfFile(string path, int format, string said)
         => Assert.Equal(said, MainViewModel.FormatOf(path, format));
 }

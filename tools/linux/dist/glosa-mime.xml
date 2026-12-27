@@ -22,4 +22,13 @@
     <comment xml:lang="ja">Ballade の曲</comment>
     <glob pattern="*.sng"/>
   </mime-type>
+  <mime-type type="application/x-glosa-sequencer">
+    <comment>Sequencer song</comment>
+    <comment xml:lang="ja">シーケンサーの曲</comment>
+    <glob pattern="*.mcp"/>
+    <glob pattern="*.mm2"/>
+    <glob pattern="*.mm3"/>
+    <glob pattern="*.ssw"/>
+    <glob pattern="*.seq"/>
+  </mime-type>
 </mime-info>
