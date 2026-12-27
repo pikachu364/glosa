@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Glosa.App"
+             xmlns:vm="using:Glosa.App.ViewModels"
+             xmlns:c="using:Glosa.App.Controls"
+             xmlns:v="using:Glosa.App.Views"
+             x:Class="Glosa.App.Views.ClassicStrip"
+             x:DataType="vm:MainViewModel">
+    <!-- Printed on the same glass as the display beside it, whatever colour that is. -->
+    <UserControl.Styles>
+        <Style Selector="Border.glass TextBlock">
+            <Setter Property="Foreground" Value="{Binding #Display.Foreground}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.reading">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Opacity" Value="0.8" />
+            <Setter Property="Margin" Value="0,0,5,0" />
+        </Style>
+        <Style Selector="TextBlock.figure">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontFamily" Value="Consolas, monospace" />
+            <Setter Property="Margin" Value="0,0,14,0" />
+        </Style>
+        <Style Selector="TextBlock.name">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,14,0" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid ColumnDefinitions="Auto,*">
+        <Border Classes="bezel">
+            <c:LcdPanel Name="Display" Enlarged="True"
+                        Look="{Binding LcdLook}"
+                        Panel="{Binding Panel}"
+                        Parts="{Binding PartCount}"
+                        Revision="{Binding PanelRevision}" />
+        </Border>
+
+        <Grid Grid.Column="1" Margin="6,0,0,0" RowDefinitions="*,Auto,Auto">
+            <!-- The tooltip is the whole of the status bar, which this stands in for. -->
+            <Border Classes="bezel" ToolTip.Tip="{Binding Status}">
+                <Border Classes="glass" Background="{Binding #Display.Background}" Padding="9,4" ClipToBounds="True">
+                    <Grid RowDefinitions="*,*,*">
+                        <DockPanel>
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutTitle}" />
+                            <TextBlock Text="{Binding NowPlaying}" FontSize="15" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal">
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutTempo}" />
+                            <TextBlock Classes="figure" Text="{Binding TempoText}" />
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutTime}" />
+                            <TextBlock Classes="figure" Text="{Binding PositionText}" />
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutBar}" />
+                            <TextBlock Classes="figure" Text="{Binding BarText}" />
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutBeat}" />
+                            <TextBlock Classes="figure" Text="{Binding BeatText}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal">
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutTarget}" />
+                            <TextBlock Classes="name" Text="{Binding TargetText}" />
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutOutput}" />
+                            <TextBlock Classes="name" Text="{Binding OutputText}" />
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutFormat}" />
+                            <TextBlock Classes="name" Text="{Binding FormatText}" />
+                            <TextBlock Classes="reading" Text="{x:Static l:Strings.ReadoutMap}" />
+                            <TextBlock Classes="name" Text="{Binding MapText}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <!-- A line to itself: beside the buttons there would be next to nothing left for it. -->
+            <v:SeekBarView Grid.Row="1" Margin="4,2,4,0" />
+
+            <Grid Grid.Row="2" Margin="0,2,0,0" ColumnDefinitions="*,Auto">
+                <v:TransportView HorizontalAlignment="Left" />
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" Orientation="Horizontal" Spacing="3">
+                    <RadioButton Theme="{StaticResource {x:Type ToggleButton}}" GroupName="pane" Padding="7,3"
+                                 Content="{x:Static l:Strings.MainPaneList}" IsChecked="{Binding ShowsList, Mode=TwoWay}" />
+                    <RadioButton Theme="{StaticResource {x:Type ToggleButton}}" GroupName="pane" Padding="7,3"
+                                 Content="{x:Static l:Strings.MainPaneMonitor}" IsChecked="{Binding ShowsMonitor, Mode=TwoWay}" />
+                    <RadioButton Theme="{StaticResource {x:Type ToggleButton}}" GroupName="pane" Padding="7,3"
+                                 Content="{x:Static l:Strings.MainPaneKaraoke}" IsChecked="{Binding ShowsKaraoke, Mode=TwoWay}" />
+                    <RadioButton Theme="{StaticResource {x:Type ToggleButton}}" GroupName="pane" Padding="7,3"
+                                 Content="{x:Static l:Strings.MainPaneDocument}" IsChecked="{Binding ShowsDocument, Mode=TwoWay}" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

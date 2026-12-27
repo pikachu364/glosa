@@ -1083,6 +1083,24 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Classic.
+        /// </summary>
+        public static string LayoutClassic {
+            get {
+                return ResourceManager.GetString("LayoutClassic", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Standard.
+        /// </summary>
+        public static string LayoutStandard {
+            get {
+                return ResourceManager.GetString("LayoutStandard", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Enlarge.
         /// </summary>
         public static string LcdEnlarge {
@@ -1115,6 +1133,42 @@ namespace Glosa.App {
         public static string LcdStandard {
             get {
                 return ResourceManager.GetString("LcdStandard", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Docs.
+        /// </summary>
+        public static string MainPaneDocument {
+            get {
+                return ResourceManager.GetString("MainPaneDocument", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Karaoke.
+        /// </summary>
+        public static string MainPaneKaraoke {
+            get {
+                return ResourceManager.GetString("MainPaneKaraoke", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to List.
+        /// </summary>
+        public static string MainPaneList {
+            get {
+                return ResourceManager.GetString("MainPaneList", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Monitor.
+        /// </summary>
+        public static string MainPaneMonitor {
+            get {
+                return ResourceManager.GetString("MainPaneMonitor", resourceCulture);
             }
         }
         
@@ -2514,6 +2568,87 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to BAR.
+        /// </summary>
+        public static string ReadoutBar {
+            get {
+                return ResourceManager.GetString("ReadoutBar", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to BEAT.
+        /// </summary>
+        public static string ReadoutBeat {
+            get {
+                return ResourceManager.GetString("ReadoutBeat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to FORMAT.
+        /// </summary>
+        public static string ReadoutFormat {
+            get {
+                return ResourceManager.GetString("ReadoutFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to PORT MAP.
+        /// </summary>
+        public static string ReadoutMap {
+            get {
+                return ResourceManager.GetString("ReadoutMap", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to OUTPUT.
+        /// </summary>
+        public static string ReadoutOutput {
+            get {
+                return ResourceManager.GetString("ReadoutOutput", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to TARGET.
+        /// </summary>
+        public static string ReadoutTarget {
+            get {
+                return ResourceManager.GetString("ReadoutTarget", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to TEMPO.
+        /// </summary>
+        public static string ReadoutTempo {
+            get {
+                return ResourceManager.GetString("ReadoutTempo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to TIME.
+        /// </summary>
+        public static string ReadoutTime {
+            get {
+                return ResourceManager.GetString("ReadoutTime", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to TITLE.
+        /// </summary>
+        public static string ReadoutTitle {
+            get {
+                return ResourceManager.GetString("ReadoutTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Rename Playlist.
         /// </summary>
         public static string RenamePlaylist {
@@ -2771,6 +2906,15 @@ namespace Glosa.App {
         public static string SettingsLanguage {
             get {
                 return ResourceManager.GetString("SettingsLanguage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Window layout.
+        /// </summary>
+        public static string SettingsLayout {
+            get {
+                return ResourceManager.GetString("SettingsLayout", resourceCulture);
             }
         }
         

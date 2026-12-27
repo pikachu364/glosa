@@ -173,6 +173,13 @@ TMIDI definition files are not included with this software. Use one exported fro
 
 <img src="images/monitor.png" width="640" alt="The monitor: each part's tone, volume, pan, notes and keyboard, with the chord name at the top">
 
+Choose **Classic** for **Window layout** in Preferences to have these in one window.
+
+- The LCD panel, what is playing (title, tempo, time, bar, beat, target module and so on) and the transport buttons run along the bottom.
+- The **List**, **Monitor**, **Karaoke** and **Docs** buttons at the bottom right choose what is shown above them.
+  Karaoke is the same as Words and Pictures, and Docs the same as Documents.
+- Bars and beats are counted in 4/4 for a song that gives no time signature, and for Recomposer songs.
+
 These are not shown:
 
 - Lyrics written in Recomposer comments or in a MIDI file's text events, which cannot be told from notes on the module's settings.
