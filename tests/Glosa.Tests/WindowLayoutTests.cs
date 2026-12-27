@@ -108,17 +108,24 @@ public class WindowLayoutTests : ConfigFolder
     }
 
     [Theory]
-    [InlineData("XG", true, false, false)]
-    [InlineData("GS", false, true, false)]
-    [InlineData("SC88", false, true, false)]
-    [InlineData("gm", false, false, true)]
-    [InlineData("MT32", false, false, false)]
-    [InlineData(null, false, false, false)]
-    public void TheLampsSayTheStandardTheTargetSpeaks(string? type, bool xg, bool gs, bool gm) => Headless.Run(() =>
+    [InlineData("MU50", "XG", "XG")]
+    [InlineData("MU2000", "XG", "XG")]
+    [InlineData("SC-55", "GS", "GS")]
+    [InlineData("SC-88", "SC88", "88")]
+    [InlineData("SC-88Pro", "SC88", "88PRO")]
+    [InlineData("SC-8850", "SC88", "8850")]
+    [InlineData("My Canvas", "sc88", "88")]
+    [InlineData("GM", "GM", "MIDI")]
+    [InlineData("CM-64", "MT32", "")]
+    [InlineData("THRU", null, "")]
+    public void OneLampAtMostSaysWhatTheSongWasWrittenFor(string module, string? type, string lamp) => Headless.Run(() =>
     {
-        using var model = new MainViewModel { TargetStandard = type };
+        using var model = new MainViewModel { Target = MainViewModel.KindOf(module, type) };
 
-        Assert.Equal((xg, gs, gm), (model.IsXg, model.IsGs, model.IsGm));
+        (string Lamp, bool Lit)[] lamps =
+            [("XG", model.IsXg), ("GS", model.IsGs), ("88", model.Is88), ("88PRO", model.Is88Pro),
+             ("8850", model.Is8850), ("MIDI", model.IsGm)];
+        Assert.Equal(lamp, string.Concat(lamps.Where(l => l.Lit).Select(l => l.Lamp)));
     });
 
     [Theory]

@@ -178,7 +178,7 @@ Choose **Classic** for **Window layout** in Preferences to have these in one win
 - The LCD panel, what is playing (title, tempo, time, bar, beat, target module and so on) and the transport buttons run along the bottom.
 - The **List**, **Monitor**, **Karaoke** and **Docs** buttons at the bottom right choose what is shown above them.
   Karaoke is the same as Words and Pictures, and Docs the same as Documents.
-- Lamps light for the standard the song was written for (**XG**, **GS**, or **MIDI** for GM) and for what came with it (**WRD**, **LYRIC**, **DOC**).
+- Lamps light for what the song was written for (**XG**, **GS** for the SC-55 and the like, **88**, **88PRO**, **8850**, or **MIDI** for GM) and for what came with it (**WRD**, **LYRIC**, **DOC**).
 - Bars and beats are counted in 4/4 for a song that gives no time signature, and for Recomposer songs.
 
 These are not shown:

@@ -1013,25 +1013,38 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     public partial string OutputText { get; set; } = NothingSaid;
 
-    /// <summary>
-    /// How the module the song was written for is reset, which says the standard it speaks:
-    /// one of <see cref="InitializeType"/>, or null when it speaks none of them.
-    /// </summary>
+    /// <summary>What the lamps of the classic layout's readout tell apart.</summary>
+    internal enum TargetKind { Other, GM, XG, GS, SC88, SC88Pro, SC8850 }
+
+    /// <summary>What the song was written for, as far as the lamps tell it: one of them lights.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsXg), nameof(IsGs), nameof(IsGm))]
-    public partial string? TargetStandard { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsXg), nameof(IsGs), nameof(IsGm), nameof(Is88), nameof(Is88Pro), nameof(Is8850))]
+    internal partial TargetKind Target { get; set; }
 
-    /// <summary>The lamps of the classic layout's readout.</summary>
-    public bool IsXg => Speaks(InitializeType.XG);
+    public bool IsXg => Target == TargetKind.XG;
+    public bool IsGs => Target == TargetKind.GS;
+    public bool Is88 => Target == TargetKind.SC88;
+    public bool Is88Pro => Target == TargetKind.SC88Pro;
+    public bool Is8850 => Target == TargetKind.SC8850;
+    public bool IsGm => Target == TargetKind.GM;
 
-    /// <inheritdoc cref="IsXg"/>
-    public bool IsGs => Speaks(InitializeType.GS) || Speaks(InitializeType.SC88);
-
-    /// <inheritdoc cref="IsXg"/>
-    public bool IsGm => Speaks(InitializeType.GM);
-
-    private bool Speaks(string standard)
-        => string.Equals(TargetStandard, standard, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Tells a module by how it is reset, and the later Sound Canvases, which are all reset
+    /// alike, by name. One added in define.override.yaml under a name of its own counts as an SC-88.
+    /// </summary>
+    internal static TargetKind KindOf(string module, string? initializeType) => initializeType?.ToUpperInvariant() switch
+    {
+        InitializeType.XG => TargetKind.XG,
+        InitializeType.GS => TargetKind.GS,
+        InitializeType.GM => TargetKind.GM,
+        InitializeType.SC88 => module.ToUpperInvariant() switch
+        {
+            "SC-88PRO" => TargetKind.SC88Pro,
+            "SC-8850" => TargetKind.SC8850,
+            _ => TargetKind.SC88,
+        },
+        _ => TargetKind.Other,
+    };
 
     /// <summary>Whether a <c>.wrd</c> or a <c>.mag</c> came with the song.</summary>
     public bool HasWrd => WrdScreen is not null;
@@ -2180,7 +2193,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string target = _moduleInForce.Length > 0
             ? Bracket(_moduleInForce, _moduleDetected) : NothingSaid;
         (MapText, TargetText, OutputText) = (map, target, use);
-        TargetStandard = _define.InitializeTypeOf(_moduleInForce);
+        Target = KindOf(_moduleInForce, _define.InitializeTypeOf(_moduleInForce));
 
         string emulation = DefinitionPath is not null && _moduleInForce.Length > 0
             ? _player.EmulationLabel

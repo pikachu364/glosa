@@ -89,6 +89,9 @@
                         <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="4" Margin="0,2,0,1">
                             <Border Classes="lamp" Classes.lit="{Binding IsXg}"><TextBlock Text="XG" /></Border>
                             <Border Classes="lamp" Classes.lit="{Binding IsGs}"><TextBlock Text="GS" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding Is88}"><TextBlock Text="88" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding Is88Pro}"><TextBlock Text="88PRO" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding Is8850}"><TextBlock Text="8850" /></Border>
                             <Border Classes="lamp" Classes.lit="{Binding IsGm}"><TextBlock Text="MIDI" /></Border>
                             <Panel Width="12" />
                             <Border Classes="lamp" Classes.lit="{Binding HasWrd}"><TextBlock Text="WRD" /></Border>
