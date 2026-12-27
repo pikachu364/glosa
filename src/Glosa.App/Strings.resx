@@ -897,7 +897,7 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
     <value>TARGET</value>
   </data>
   <data name="ReadoutTempo" xml:space="preserve">
-    <value>TEMPO</value>
+    <value>BPM</value>
   </data>
   <data name="ReadoutTime" xml:space="preserve">
     <value>TIME</value>
