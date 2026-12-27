@@ -223,6 +223,14 @@ internal sealed class SysExInterpreter(EmulationFilter filter)
                 Panel.Part(1, channel).Rhythm = value != 0;
                 return;
 
+            case 0x501019 when port < 2:                     // Part Level
+                Panel.Part(1, channel).Volume = value;
+                return;
+
+            case 0x401019:                                   // Part Level
+                Panel.Part(port, channel).Volume = value;
+                return;
+
             case 0x50101C when port < 2:                     // Panpot
                 Panel.Part(1, channel).Panpot = value;
                 return;
@@ -328,7 +336,7 @@ internal sealed class SysExInterpreter(EmulationFilter filter)
                 else if (slot == 1) Panel.Insertion2Part = payload[0];
             }
         }
-        else if ((address & 0xFF00FF) is 0x080004 or 0x080072 or 0x080073
+        else if ((address & 0xFF00FF) is 0x080004 or 0x08000B or 0x080072 or 0x080073
                                        or 0x080076 or 0x080077)
         {
             int part = (address >> 8) & 0x1F;
@@ -343,6 +351,7 @@ internal sealed class SysExInterpreter(EmulationFilter filter)
             DisplayPart display = Panel.Part(part / 16, part % 16);
             switch (lowByte)
             {
+                case 0x0B: display.Volume = payload[0]; break;
                 case 0x72: display.EqBassGain = payload[0]; break;
                 case 0x73: display.EqTrebleGain = payload[0]; break;
                 case 0x76: display.EqBassFrequency = payload[0]; break;

@@ -13,7 +13,44 @@
             <Setter Property="Track" Value="{DynamicResource AppLineBrush}" />
             <Setter Property="Fill" Value="{DynamicResource AppAccentBrush}" />
         </Style>
+
+        <!-- A part's volume: its number over its slider, both within the row. -->
+        <Style Selector="TextBox.part">
+            <Setter Property="FontFamily" Value="Consolas, monospace" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Margin" Value="-3,0,0,0" />
+            <Setter Property="Padding" Value="3,0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBox.part.held">
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <!-- The tip would lie over the parts below while the number is typed. -->
+        <Style Selector="TextBox.part:focus">
+            <Setter Property="ToolTip.ServiceEnabled" Value="False" />
+        </Style>
+        <Style Selector="Slider.part">
+            <Setter Property="Height" Value="12" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
     </UserControl.Styles>
+    <UserControl.Resources>
+        <x:Double x:Key="SliderHorizontalHeight">12</x:Double>
+        <x:Double x:Key="SliderHorizontalThumbWidth">10</x:Double>
+        <x:Double x:Key="SliderHorizontalThumbHeight">10</x:Double>
+        <GridLength x:Key="SliderPreContentMargin">1</GridLength>
+        <GridLength x:Key="SliderPostContentMargin">1</GridLength>
+    </UserControl.Resources>
 
     <!-- Grown as a whole with the room there is (ZoomFor), so that letters, bars and keys keep their proportions. -->
     <LayoutTransformControl Name="Zoom">
@@ -52,7 +89,17 @@
                                 <TextBlock Grid.Column="1" Text="{Binding Instrument}"
                                            TextTrimming="CharacterEllipsis" FontSize="11"
                                            VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <c:LevelBar Grid.Column="2" Value="{Binding Volume}" />
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <c:NumberBox Classes="part" Value="{Binding Volume, Mode=TwoWay}" Maximum="127"
+                                                 Classes.held="{Binding VolumeHeld}"
+                                                 ToolTip.Tip="{x:Static l:Strings.MonitorVolumeNumberTip}"
+                                                 AutomationProperties.Name="{x:Static l:Strings.MonitorVolume}" />
+                                    <Slider Classes="part" Minimum="0" Maximum="127"
+                                            Value="{Binding Volume, Mode=TwoWay}"
+                                            ToolTip.Tip="{x:Static l:Strings.MonitorVolumeTip}"
+                                            c:FineDrag.Enabled="True"
+                                            AutomationProperties.Name="{x:Static l:Strings.MonitorVolume}" />
+                                </StackPanel>
                                 <c:LevelBar Grid.Column="3" Value="{Binding Pan}" Centred="True" />
                                 <TextBlock Grid.Column="4" Text="{Binding Sounding}"
                                            FontFamily="Consolas, monospace" FontSize="11"

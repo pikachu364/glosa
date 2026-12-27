@@ -16,11 +16,13 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
     private readonly SysExInterpreter _sysEx;
 
     public EmulationFilter(IEventSink output, EmulationSettings settings,
-                           PatchMapSet patches, PanelState? panel = null)
+                           PatchMapSet patches, PanelState? panel = null,
+                           PartVolumes? volumes = null)
     {
         Settings = settings;
         Patches = patches;
         Panel = panel ?? new PanelState(settings.DrumTrack);
+        Volumes = volumes ?? new PartVolumes();
         _output = new ToneTracker(output, Panel, (byte)settings.MapSelect);
         Parts = new PartStateTable(settings.DrumTrack);
         _sysEx = new SysExInterpreter(this);
@@ -36,6 +38,9 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
 
     /// <summary>What the module's parts are on, from what is sent to it.</summary>
     public ToneTracker Tones => _output;
+
+    /// <summary>The volumes set by hand, which the song's own give way to.</summary>
+    public PartVolumes Volumes { get; }
 
     /// <summary>Scales CC#7. 127 leaves volume alone.</summary>
     public int MasterVolume { get; set; } = 127;
@@ -54,7 +59,23 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
         // The panel follows the song as written, before any conversion or muting.
         Panel.Track(port, packedMessage);
 
-        uint msg = packedMessage;
+        int from = (int)(packedMessage & 0x0F);
+        if ((packedMessage & 0xFFF0) == 0x07B0)
+        {
+            int volume = Volumes.InPlaceOf(port, from, (int)(packedMessage >> 16 & 0x7F));
+            packedMessage = VolumeMessage(from, volume);
+        }
+        else if (IsNoteOn(packedMessage) && Volumes.IsDue(port, from))
+        {
+            SendVolume(port, from);
+        }
+
+        Convert(port, packedMessage);
+    }
+
+    /// <summary>Sends a channel message as the connected module needs it.</summary>
+    private void Convert(int port, uint msg)
+    {
         int channel = (int)(msg & 0x0F);
         PartState part = Parts[port, channel];
         DisplayPart display = Panel.Part(port, channel);
@@ -80,7 +101,40 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
     {
         if ((uint)port >= IEventSink.PortCount) return;
         _sysEx.Handle(port, sysEx);
+        if (MaySetVolumes(sysEx)) Volumes.Doubt();
     }
+
+    /// <summary>
+    /// Whether an exclusive may leave a part at another volume: anything but the ones that
+    /// write to a display, which a song may send many times a second.
+    /// </summary>
+    private static bool MaySetVolumes(ReadOnlySpan<byte> sysEx) => sysEx switch
+    {
+        // Roland: the display is a model of its own on a Sound Canvas, 20 xx xx on a CM-64.
+        [0xF0, 0x41, _, 0x45, ..] => false,
+        [0xF0, 0x41, _, 0x42, 0x12, 0x10, ..] => false,
+        [0xF0, 0x41, _, 0x16, 0x12, 0x20, ..] => false,
+        // XG: letters at 06, dots at 07.
+        [0xF0, 0x43, _, 0x4C, 0x06 or 0x07, ..] => false,
+        _ => true,
+    };
+
+    public int? WaitingPort => Volumes.FirstWaiting()?.Port;
+
+    public void SendWaiting()
+    {
+        if (Volumes.FirstWaiting() is var (port, channel)) SendVolume(port, channel);
+    }
+
+    /// <summary>Sends a channel the volume set by hand, or the song's own where there is none.</summary>
+    private void SendVolume(int port, int channel)
+    {
+        int song = Panel.VolumeOn(port, channel);
+        Convert(port, VolumeMessage(channel, Volumes.InPlaceOf(port, channel, song)));
+    }
+
+    private static uint VolumeMessage(int channel, int volume)
+        => (uint)(0xB0 | channel | 0x07 << 8 | volume << 16);
 
     public void WaitUntilSent(int port) => _output.WaitUntilSent(port);
 
@@ -100,12 +154,15 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
         Parts.Reset();
         Panel.Reset();
         _output.Reset();
+        Volumes.Doubt();
     }
 
     /// <summary>Emits a message that the filter itself generated, bypassing conversion.</summary>
     internal void Emit(int port, uint packedMessage) => _output.SendShort(port, packedMessage);
 
     internal void EmitLong(int port, ReadOnlySpan<byte> bytes) => _output.SendLong(port, bytes);
+
+    private static bool IsNoteOn(uint msg) => (msg & 0xF0) == 0x90 && (msg >> 16 & 0x7F) != 0;
 
     private static bool IsNote(uint msg) => (msg & 0xF0) is 0x90 or 0x80;
 

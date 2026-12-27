@@ -26,4 +26,13 @@ public interface IEventSink
     /// faster than a MIDI cable carries them (<see cref="Glosa.Midi.IMidiOutput.IsCable"/>).
     /// </summary>
     bool IsCable(int port) => false;
+
+    /// <summary>
+    /// The port the sink has a message of its own waiting for, not one of the song's, or null.
+    /// Whoever drives the sink picks the moment for it (<see cref="SendWaiting"/>).
+    /// </summary>
+    int? WaitingPort => null;
+
+    /// <summary>Sends the one channel message waiting for <see cref="WaitingPort"/>.</summary>
+    void SendWaiting() { }
 }

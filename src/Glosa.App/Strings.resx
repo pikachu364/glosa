@@ -512,6 +512,12 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="MonitorVolume" xml:space="preserve">
     <value>Volume</value>
   </data>
+  <data name="MonitorVolumeNumberTip" xml:space="preserve">
+    <value>Click to type a volume, 0 to 127, and press Enter</value>
+  </data>
+  <data name="MonitorVolumeTip" xml:space="preserve">
+    <value>Drag to hold the part at a volume (Shift for fine steps). Double-click to follow the song again</value>
+  </data>
   <data name="NewPlaylistName" xml:space="preserve">
     <value>Playlist</value>
   </data>

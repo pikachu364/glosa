@@ -509,6 +509,12 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="MonitorVolume" xml:space="preserve">
     <value>音量</value>
   </data>
+  <data name="MonitorVolumeNumberTip" xml:space="preserve">
+    <value>クリックすると、音量（0〜127）を打ち込めます。Enter で決定します</value>
+  </data>
+  <data name="MonitorVolumeTip" xml:space="preserve">
+    <value>動かすと、その音量のままにします（Shift を押しながらで細かく）。ダブルクリックで曲どおりに戻ります</value>
+  </data>
   <data name="NewPlaylistName" xml:space="preserve">
     <value>プレイリスト</value>
   </data>

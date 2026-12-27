@@ -3017,7 +3017,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Parts.Clear();
         for (int port = 0; port < ports; port++)
             for (int channel = 0; channel < 16; channel++)
-                Parts.Add(new PartRowViewModel(port, channel, Panel.Part(port, channel), _player.Tones));
+                Parts.Add(new PartRowViewModel(port, channel, Panel, _player.Volumes, _player.Tones));
     }
 
     /// <summary>

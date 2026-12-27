@@ -1470,6 +1470,24 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Click to type a volume, 0 to 127, and press Enter.
+        /// </summary>
+        public static string MonitorVolumeNumberTip {
+            get {
+                return ResourceManager.GetString("MonitorVolumeNumberTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Drag to hold the part at a volume (Shift for fine steps). Double-click to follow the song again.
+        /// </summary>
+        public static string MonitorVolumeTip {
+            get {
+                return ResourceManager.GetString("MonitorVolumeTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Playlist.
         /// </summary>
         public static string NewPlaylistName {

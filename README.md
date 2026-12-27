@@ -41,7 +41,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
 - **LCD panel** — Reproduces the module's LCD (16 characters × 2 lines of text and a 16 × 16 dot picture).
   When no picture is shown, it becomes a level meter. **LCD panel color** in Preferences chooses its color.
 - **Two window layouts** — **Window layout** in Preferences switches between the usual **Standard** one and **Classic**, with everything in one window ([The window](#the-window)).
-- **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name.
+- **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name. The volume of each part can be changed.
 - **Words and pictures** — Shows the lyrics inside a MIDI file, the words of MIMPI's WRD files and pictures in the MAG format as the song plays (**Window → Words and Pictures...**).
   Put a `.wrd` or `.mag` of the song's name in its folder or archive.
 - **Documents** — Shows the documents that come with a song (`.doc`, `.txt`, `.hed` and others; **Window → Documents...**).
@@ -174,6 +174,7 @@ TMIDI definition files are not included with this software. Use one exported fro
 ### The window
 
 - **Window → Monitor...** shows the state of each part. **Monitor keyboard** in Preferences chooses the colors of its keyboards.
+  - To change a part's volume, move its slider, or click the number and type 0 to 127. The number is then shown in color, and the part stays at that volume until another song is played. Double-click the slider to go back to the volume in the song.
 - **Window → Words and Pictures...** shows lyrics and pictures along with the song.
   - The words of a `.wrd` of the song's name are shown if there is one. Otherwise the lyrics inside the song (its lyric events) are, colored as they are sung.
   - A `.mag` of the song's name is shown as a picture.

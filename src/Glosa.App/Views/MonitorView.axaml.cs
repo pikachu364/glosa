@@ -1,7 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.VisualTree;
+using Glosa.App.ViewModels;
 
 namespace Glosa.App.Views;
 
@@ -17,6 +21,21 @@ public partial class MonitorView : UserControl
         AvaloniaXamlLoader.Load(this);
         _zoom = this.FindControl<LayoutTransformControl>("Zoom")!;
         SizeChanged += (_, e) => Fit(e.NewSize);
+        AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>A double click on a part's slider gives its volume back to the song.</summary>
+    /// <remarks>
+    /// Seen here rather than as DoubleTapped, which is not raised when the first click has
+    /// brought the thumb under the pointer: the second is then on something else.
+    /// </remarks>
+    private void OnPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.ClickCount != 2 || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            || (e.Source as Visual)?.FindAncestorOfType<Slider>(includeSelf: true)?.DataContext
+               is not PartRowViewModel part) return;
+        part.FollowSong();
+        e.Handled = true;
     }
 
     private void Fit(Size room)
