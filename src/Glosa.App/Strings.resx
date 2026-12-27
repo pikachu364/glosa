@@ -27,11 +27,17 @@
   <data name="AboutLicense" xml:space="preserve">
     <value>Released under the MIT License.</value>
   </data>
-  <data name="AboutPostOnX" xml:space="preserve">
-    <value>Post about Glosa on X</value>
+  <data name="AboutOriginal" xml:space="preserve">
+    <value>The original Glosa:</value>
+  </data>
+  <data name="AboutThisVersion" xml:space="preserve">
+    <value>This version, and where to report its problems:</value>
   </data>
   <data name="AboutTitle" xml:space="preserve">
     <value>About Glosa</value>
+  </data>
+  <data name="AboutUnofficial" xml:space="preserve">
+    <value>An unofficial version of Glosa by hsshss.</value>
   </data>
   <data name="AboutVersion" xml:space="preserve">
     <value>Version {0}</value>

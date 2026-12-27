@@ -67,11 +67,20 @@ namespace Glosa.App {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Post about Glosa on X.
+        ///   Looks up a localized string similar to The original Glosa:.
         /// </summary>
-        public static string AboutPostOnX {
+        public static string AboutOriginal {
             get {
-                return ResourceManager.GetString("AboutPostOnX", resourceCulture);
+                return ResourceManager.GetString("AboutOriginal", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This version, and where to report its problems:.
+        /// </summary>
+        public static string AboutThisVersion {
+            get {
+                return ResourceManager.GetString("AboutThisVersion", resourceCulture);
             }
         }
         
@@ -81,6 +90,15 @@ namespace Glosa.App {
         public static string AboutTitle {
             get {
                 return ResourceManager.GetString("AboutTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to An unofficial version of Glosa by hsshss..
+        /// </summary>
+        public static string AboutUnofficial {
+            get {
+                return ResourceManager.GetString("AboutUnofficial", resourceCulture);
             }
         }
         
