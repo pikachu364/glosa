@@ -32,8 +32,18 @@ public sealed class DisplayPart
 
     // ---- tracked from the channel messages themselves -------------------------------
 
-    /// <summary>CC#7.</summary>
-    public byte Volume { get; set; }
+    /// <summary>CC#7, or a part level set by an exclusive. Zero until the song sends one.</summary>
+    public byte Volume
+    {
+        get;
+        set { field = value; VolumeSet = true; }
+    }
+
+    /// <summary>Whether the song has set <see cref="Volume"/>, to zero included.</summary>
+    public bool VolumeSet { get; private set; }
+
+    /// <summary>The volume the part is at: the song's, or what a reset leaves.</summary>
+    public int VolumeInForce => VolumeSet ? Volume : DefaultVolume;
 
     /// <summary>CC#32.</summary>
     public byte BankLsb { get; set; }
@@ -115,7 +125,7 @@ public sealed class DisplayPart
     public byte[] NoteVelocity { get; } = new byte[128];
 
     /// <summary>What volume a part is left at by a reset, which is where GM puts it.</summary>
-    private const int DefaultVolume = 100;
+    private const int DefaultVolume = PartVolumes.Default;
 
     /// <summary>The same for expression, which GM leaves wide open.</summary>
     private const int DefaultExpression = 127;
@@ -185,6 +195,7 @@ public sealed class DisplayPart
         EqTrebleFrequency = 0x36;
 
         Volume = BankLsb = BankMsb = Program = Expression = Modulation = 0;
+        VolumeSet = false;
         ReverbSend = ChorusSend = VariationSend = 0;
         Cutoff = Resonance = VibratoDelay = Attack = Decay = Release = 0;
         VibratoRate = VibratoDepth = VibratoDelay2 = 0;
@@ -594,6 +605,28 @@ public sealed class PanelState
         Insertion2Part = 0x7F;
         ResetReceive();
         Invalidate();
+    }
+
+    /// <summary>
+    /// The port and channel a part listens to (<see cref="PartReceive"/>), or null when it
+    /// receives nothing.
+    /// </summary>
+    public (int Port, int Channel)? Source(int port, int channel)
+    {
+        int part = port * 16 + channel;
+        if (part >= ModuleParts) return (port, channel);
+        int source = PartReceive[part];
+        return source < ModuleParts ? (source / 16, source % 16) : null;
+    }
+
+    /// <summary>The volume the song has the parts listening to a channel at.</summary>
+    public int VolumeOn(int port, int channel)
+    {
+        if (port * 16 + channel < ModuleParts)
+            for (int part = 0; part < ModuleParts; part++)
+                if (PartReceive[part] == port * 16 + channel)
+                    return Part(part / 16, part % 16).VolumeInForce;
+        return Part(port, channel).VolumeInForce;
     }
 
     /// <summary>Every part back on its own port and channel, as a reset leaves them.</summary>

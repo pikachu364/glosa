@@ -55,12 +55,18 @@ public sealed class PlayerService : IDisposable
     private EmulationFilter _filter;
     private DefDocument? _definition;
 
+    /// <summary>The volumes set by hand on the monitor.</summary>
+    public PartVolumes Volumes { get; } = new();
+
+    /// <summary>The song <see cref="Volumes"/> were set for.</summary>
+    private string? _volumesFor;
+
     public PlayerService()
     {
         _ports = new PortSink(_outputs);
         _fallback = new CapitalToneFallback(_ports);
         _machines = _fallback;
-        _filter = new EmulationFilter(_machines, new EmulationSettings(), new PatchMapSet());
+        _filter = new EmulationFilter(_machines, new EmulationSettings(), new PatchMapSet(), volumes: Volumes);
         Options = new PlaybackOptions();
         Sequencer = new Sequencer(_filter, Options, Backends.Timer);
         // Recomposer data has its endless loops played out as it is read, so the setting
@@ -69,6 +75,13 @@ public sealed class PlayerService : IDisposable
 
         // The controller raises this after it has put the emulation's state back.
         Controller.Rewinding += SendInitAgain;
+
+        // Volumes set by hand are for the song they were set on, played again included.
+        Controller.Loading += (item, _) =>
+        {
+            if (item.Path != _volumesFor) Volumes.Clear();
+            _volumesFor = item.Path;
+        };
     }
 
     /// <summary>The initialisation the emulation in force sends, for sending again.</summary>
@@ -226,7 +239,7 @@ public sealed class PlayerService : IDisposable
     public void ReleaseDevices()
     {
         Sequencer.Stop();
-        RestoreMapsOnTheWayOut();
+        RestoreOnTheWayOut();
         CloseDevices();
         lock (_devices) _openProblems.Clear();
     }
@@ -294,7 +307,7 @@ public sealed class PlayerService : IDisposable
 
         EmulationSettings settings =
             map is { } choice ? choice.Maps.Settings(choice.Map) ?? new() : new();
-        UseFilter(new EmulationFilter(_machines, settings, new PatchMapSet()));
+        UseFilter(new EmulationFilter(_machines, settings, new PatchMapSet(), volumes: Volumes));
         EmulationLabel = "(no definition)";
     }
 
@@ -394,11 +407,19 @@ public sealed class PlayerService : IDisposable
                     .Select(port => _outputs[port]).OfType<IMidiOutput>().Distinct()];
 
     /// <summary>
-    /// Puts the machines back on their own tone maps, for when playback comes to rest or the
+    /// Puts the machines back on their own volumes and tone maps, for when playback comes to rest or the
     /// player closes. A machine that has gone is past being put back.
     /// </summary>
-    private void RestoreMapsOnTheWayOut()
+    private void RestoreOnTheWayOut()
     {
+        try
+        {
+            RestoreVolumes();
+        }
+        catch (MidiDeviceException)
+        {
+        }
+
         try
         {
             RestoreMaps([]);
@@ -406,6 +427,16 @@ public sealed class PlayerService : IDisposable
         catch (MidiDeviceException)
         {
         }
+    }
+
+    /// <summary>
+    /// Puts the parts left at a volume set by hand back to what a machine starts with: a song
+    /// that sets none of its own would play on at it.
+    /// </summary>
+    private void RestoreVolumes()
+    {
+        foreach ((int port, int channel) in Volumes.TakeMoved())
+            _machines.SendShort(port, (uint)(0xB0 | channel | 0x07 << 8 | PartVolumes.Default << 16));
     }
 
     /// <summary>
@@ -431,6 +462,7 @@ public sealed class PlayerService : IDisposable
             ToneMapChoice? map = _map;
             RestoreMaps(map is { Maps.Lasting: true } chosen ? DevicesOn(chosen.Ports) : []);
 
+            RestoreVolumes();
             MidiScript.Run(_init, _machines);
             RememberMaps(map);
             return null;
@@ -452,7 +484,7 @@ public sealed class PlayerService : IDisposable
         EmulationSetup setup = new EmulationBuilder(_definition)
             .Build(useModule, targetModule, filterSection: "NONE");
 
-        UseFilter(new EmulationFilter(_machines, setup.Settings, setup.Patches));
+        UseFilter(new EmulationFilter(_machines, setup.Settings, setup.Patches, volumes: Volumes));
 
         EmulationLabel = $"[{setup.Resolution.Key}] {setup.Resolution.Commands}";
         _init = setup.InitActions;
@@ -512,7 +544,7 @@ public sealed class PlayerService : IDisposable
         // Closed here as well as on the way to rest: quitting mid-song never comes to rest.
         Controller.Dispose();
         Sequencer.Dispose();
-        RestoreMapsOnTheWayOut();
+        RestoreOnTheWayOut();
         CloseDevices();
     }
 }

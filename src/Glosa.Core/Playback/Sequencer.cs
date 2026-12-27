@@ -474,6 +474,26 @@ public sealed class Sequencer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Sends one message the sink has waiting, if its port is free: not in the middle of a
+    /// SysEx, and not before the cable allows. Otherwise it waits for the next time round.
+    /// </summary>
+    /// <remarks>Under a pause as well: it is asked for by hand and makes no sound itself.</remarks>
+    private void SendWaiting()
+    {
+        if (_sink.WaitingPort is not { } port) return;
+
+        lock (_gate)
+        {
+            int rate = RateFor(catchingUp: false);
+            if (_state == PlaybackState.Stopped || _sysExOpen[port]
+                || (RateOn(port, rate) > 0 && ElapsedUs() < Volatile.Read(ref _portReadyUs[port])))
+                return;
+            _sink.SendWaiting();
+            Spend(port, 3, rate);
+        }
+    }
+
     /// <summary>The system-exclusive counterpart of <see cref="TrySendShort"/>.</summary>
     /// <remarks>
     /// With no SysEx open on the port, data bytes at the front are the rest of one cut short
@@ -594,6 +614,7 @@ public sealed class Sequencer : IDisposable
             // A pause holds the cursor where it is, but a seek asked for while paused is
             // still carried out: the module is brought to the new place and waits there.
             bool catchingUp = _catchUpToUs >= 0;
+            if (!catchingUp) SendWaiting();
             if (HeldByPause(catchingUp))
             {
                 Thread.Sleep(5);
