@@ -24,11 +24,17 @@
   <data name="AboutLicense" xml:space="preserve">
     <value>MIT License で公開しています。</value>
   </data>
-  <data name="AboutPostOnX" xml:space="preserve">
-    <value>X で Glosa についてポストする</value>
+  <data name="AboutOriginal" xml:space="preserve">
+    <value>元の Glosa:</value>
+  </data>
+  <data name="AboutThisVersion" xml:space="preserve">
+    <value>この版のページ（問題の報告もこちらへ）:</value>
   </data>
   <data name="AboutTitle" xml:space="preserve">
     <value>バージョン情報</value>
+  </data>
+  <data name="AboutUnofficial" xml:space="preserve">
+    <value>hsshss さんの Glosa をもとにした非公式版です。</value>
   </data>
   <data name="AboutVersion" xml:space="preserve">
     <value>バージョン {0}</value>

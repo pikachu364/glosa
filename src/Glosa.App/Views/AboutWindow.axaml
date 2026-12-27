@@ -15,11 +15,18 @@
             </StackPanel>
         </StackPanel>
 
+        <!-- Problems with this version must not end up with the original's author. -->
         <StackPanel Spacing="2">
+            <TextBlock Text="{x:Static l:Strings.AboutUnofficial}" />
+            <TextBlock Text="{x:Static l:Strings.AboutThisVersion}" />
+            <HyperlinkButton Name="Home" Padding="0" />
+        </StackPanel>
+
+        <StackPanel Spacing="2">
+            <TextBlock Text="{x:Static l:Strings.AboutOriginal}" />
+            <HyperlinkButton Name="Original" Padding="0" />
             <TextBlock Text="Copyright (c) 2026 hsshss" />
             <TextBlock Text="{x:Static l:Strings.AboutLicense}" />
-            <HyperlinkButton Name="Home" Padding="0" />
-            <HyperlinkButton Name="Post" Padding="0" />
         </StackPanel>
 
         <!-- What a bug report wants to know, and can be copied from here. -->

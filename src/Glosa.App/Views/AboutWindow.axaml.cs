@@ -15,13 +15,8 @@ namespace Glosa.App.Views;
 /// </summary>
 public partial class AboutWindow : Window
 {
-    private const string HomePage = "https://github.com/hsshss/glosa";
-
-    /// <summary>
-    /// X's compose page with the tag filled in. A tag on X is letters, digits and "_" and
-    /// ignores case, so the capitals only make it easier to read.
-    /// </summary>
-    private const string PostOnX = "https://x.com/intent/post?hashtags=GlosaMIDI";
+    private const string HomePage = "https://github.com/pikachu364/glosa";
+    private const string OriginalPage = "https://github.com/hsshss/glosa";
 
     public AboutWindow()
     {
@@ -29,17 +24,20 @@ public partial class AboutWindow : Window
 
         this.FindControl<TextBlock>("Version")!.Text = string.Format(Strings.AboutVersion, BuildVersion());
 
-        var home = this.FindControl<HyperlinkButton>("Home")!;
-        home.Content = HomePage;
-        home.NavigateUri = new Uri(HomePage);
-
-        var post = this.FindControl<HyperlinkButton>("Post")!;
-        post.Content = Strings.AboutPostOnX;
-        post.NavigateUri = new Uri(PostOnX);
+        Link("Home", HomePage);
+        Link("Original", OriginalPage);
 
         this.FindControl<SelectableTextBlock>("Runtime")!.Text = AudioPlugins() +
             $"{RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription} " +
             $"({RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant()})";
+    }
+
+    /// <summary>Has a link show the address it goes to.</summary>
+    private void Link(string name, string address)
+    {
+        var link = this.FindControl<HyperlinkButton>(name)!;
+        link.Content = address;
+        link.NavigateUri = new Uri(address);
     }
 
     /// <summary>
