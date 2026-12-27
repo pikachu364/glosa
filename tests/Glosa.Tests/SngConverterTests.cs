@@ -243,6 +243,115 @@ public sealed class SngConverterTests
         Assert.Equal(found.Order(), found);
     }
 
+    [Theory]
+    [InlineData("1.00", 0)]
+    [InlineData("2.00", 1)]
+    [InlineData("3.00", 2)]
+    [InlineData("4.00", 2)]
+    public void EveryPartButTheRhythmIsTransposed(string version, byte pcm)
+    {
+        (byte[] sng, int transpose, _) = CreateSongWithANotePerPart(version);
+        int parts = version == "4.00" ? 16 : 10;
+        if (version != "1.00") sng[PartStart(parts, 5) + 94] = pcm;
+        BinaryPrimitives.WriteInt16LittleEndian(sng.AsSpan(transpose), -3);
+
+        var events = SmfReader.Read(SngConverter.ToSmf(sng)).Events
+            .Where(e => e.Kind == MidiEventKind.Channel && (e.Status & 0xF0) == 0x90).ToArray();
+
+        Assert.Equal(parts, events.Count(e => e.Data2 != 0));
+        Assert.All(events, e => Assert.Equal(e.Channel == 9 ? 60 : 57, e.Data1));
+    }
+
+    [Theory]
+    [InlineData(126, 2, 126)]
+    [InlineData(125, 2, 127)]
+    [InlineData(1, -2, 1)]
+    public void AKeyTransposedOutOfRangeStaysWhereItIs(byte key, short shift, int expected)
+    {
+        byte[] sng = CreateMinimalSong("3.00", 10);
+        BinaryPrimitives.WriteInt16LittleEndian(sng.AsSpan(0x46 + 4 * 11 + 9), shift);
+        WriteNotes(sng, 10, [key, 24, 24, 0, 100, 0, 0, 0]);
+
+        Assert.All(ReadNotes(sng), note => Assert.Equal(expected, note.Key));
+    }
+
+    [Theory]
+    [InlineData("1.00", 1, true)]
+    [InlineData("2.00", 2, true)]
+    [InlineData("3.00", 2, true)]
+    [InlineData("4.00", 2, true)]
+    [InlineData("4.00", 1, false)]
+    public void APartTurnedOffStartsNoNotes(string version, byte value, bool off)
+    {
+        (byte[] sng, _, Func<int, int> flag) = CreateSongWithANotePerPart(version);
+        int parts = version == "4.00" ? 16 : 10;
+        sng[flag(3)] = value;
+
+        int[] sounding = SmfReader.Read(SngConverter.ToSmf(sng)).Events
+            .Where(e => e.Kind == MidiEventKind.Channel && (e.Status & 0xF0) == 0x90 && e.Data2 != 0)
+            .Select(e => (int)e.Channel).Order().ToArray();
+
+        Assert.Equal(Enumerable.Range(0, parts).Where(channel => !off || channel != 2), sounding);
+    }
+
+    [Theory]
+    // Without a number of bars in the header, only the end mark counts.
+    [InlineData(0, "192:60:80 288:62:80 384:60:0 384:64:80 408:64:0 488:62:0")]
+    [InlineData(1, "192:60:80 288:62:80 384:60:0")]
+    [InlineData(9, "192:60:80 288:62:80 384:60:0 384:64:80 408:64:0 488:62:0")]
+    public void TheNumberOfBarsAlsoEndsTheSong(byte count, string expected)
+    {
+        byte[] sng = CreateMinimalSong("3.00", 10, noteBytes: 32);
+        sng[0x46 + 4 * 11 + 17] = count;
+        sng = InsertConductorBytes(sng, 0x46 + 4 * 11 + 94 + 77 + 12,
+            [192, 0, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0,
+             0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0]);
+        WriteNotes(sng, 10,
+            [60, 192, 96, 0, 80, 0, 0, 0,
+             62, 200, 96, 0, 80, 0, 0, 0,
+             64, 24, 96, 0, 80, 0, 0, 0], conductorSize: 144);
+
+        Assert.Equal(expected, NoteText(sng));
+    }
+
+    [Fact]
+    public void TheTempoCurveEndsAt255AndPassesOverRecordsWithoutAStep()
+    {
+        byte[] sng = CreateMinimalSong("3.00", 10, noteBytes: 32);
+        WriteNotes(sng, 10, Rests);
+        sng[0x79] = 60;
+        int conductor = 0x46 + 4 * 11 + 94;
+        new byte[] { 0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF }.CopyTo(sng, conductor + 84);
+        ushort[] records = [0, 32, 96, 64, 0, 100, 96, 128, 96, 255, 96, 32];
+        for (int i = 0; i < records.Length; i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(sng.AsSpan(conductor + 96 + i * 2), records[i]);
+
+        Assert.Equal([(0L, 500_000), (192L, 1_000_000), (287L, 500_000)],
+            ReadTempos(SmfReader.Read(SngConverter.ToSmf(sng))));
+    }
+
+    // Also tells where the song keeps its transposition, and where each part is turned off.
+    private static (byte[] Sng, int Transpose, Func<int, int> Off) CreateSongWithANotePerPart(string version)
+    {
+        byte[] note = [60, 24, 24, 0, 100, 0, 0, 0];
+        if (version == "1.00")
+        {
+            byte[] first = CreateVersionOneSong();
+            for (int part = 0; part < 10; part++) note.CopyTo(first, 0x74 + 100 + part * 153 + 145);
+            return (first, 0x73 + 0x20, part => 0x74 + 100 + (part - 1) * 153 + 103);
+        }
+
+        int parts = version == "4.00" ? 16 : 10;
+        byte[] sng = CreateMinimalSong(version, parts);
+        for (int part = 1; part <= parts; part++)
+        {
+            int stream = PartStart(parts, part) + 158;
+            note.CopyTo(sng, stream);
+            sng[stream + 8] = 0xFC;
+        }
+        return (sng, 0x46 + 4 * (parts + 1) + 9, part => PartStart(parts, part) + 96);
+    }
+
     // Makes room inside the conductor block.
     private static byte[] InsertConductorBytes(byte[] sng, int at, byte[] bytes)
     {

@@ -49,7 +49,10 @@ public static class SngConverter
             data, layout, conductorStart, conductorEnd, version, setup.Ticks, leadIn);
         int songEnd = leadIn;
         int settings = 0x46 + 4 * (layout.Parts + 1);
-        int transpose = settings + 11 <= data.Length ? (short)U16(data, settings + 9) : 0;
+        int transposeAt = settings + (layout.IsLegacyV1 ? 33 : 9);
+        int transpose = transposeAt + 2 <= data.Length ? (short)U16(data, transposeAt) : 0;
+        int barCountAt = settings + (layout.IsLegacyV1 ? 45 : 17);
+        int barCount = barCountAt + 2 <= data.Length ? U16(data, barCountAt) : 0;
         var tracks = new List<Track>();
         for (int part = 1; part <= layout.Parts; part++)
         {
@@ -59,8 +62,11 @@ public static class SngConverter
             int used = U16(data, start + (layout.IsLegacyV1 ? 115 : 112));
             int controllerBytes = U16(data, start + (layout.IsLegacyV1 ? 117 : 114));
             int stream = start + streamOffset, controllers = stream + used;
-            int channel = part - 1, module = data[start + 94];
-            int shift = layout.IsLegacyV1 || module is 2 or 5 ? 0 : transpose;
+            int channel = part - 1;
+            // Every part but the rhythm part is transposed, whatever its sound module.
+            int shift = channel == 9 ? 0 : transpose;
+            // The song's author can turn a part off. After v1 the lowest bit does not count.
+            bool off = layout.IsLegacyV1 ? data[start + 103] != 0 : (data[start + 96] & 0xFE) != 0;
             int nameOffset = layout.IsLegacyV1 ? start + 69 : start + 81;
             // Parts 11-16 give up their PCM channels to parts 9-4 when those play PCM sounds.
             bool replaced = part > 10 && data[layout.Starts[20 - part] + 94] == 2;
@@ -68,7 +74,7 @@ public static class SngConverter
                 [.. ReadText(data, nameOffset, 10), (byte)' ', .. ModuleLabel(source.Version, part, data[start + 94], replaced)];
             var track = new Track(name, channel);
             int safeUsed = Math.Min(used, Math.Max(0, end - stream));
-            int noteTicks = AddNotes(data, stream, safeUsed, channel, shift, leadIn, track);
+            int noteTicks = AddNotes(data, stream, safeUsed, channel, shift, off, leadIn, track);
             songEnd = Math.Max(songEnd, leadIn + noteTicks);
 
             AddSetupControllers(
@@ -80,7 +86,7 @@ public static class SngConverter
             tracks.Add(track);
         }
         List<Meter> meters = [new Meter(0, numerator, denominator)];
-        int barTicks = ReadBars(data, meterAt, conductorEnd, layout.IsLegacyV1 ? 10 : 12, leadIn, meters);
+        int barTicks = ReadBars(data, meterAt, conductorEnd, layout.IsLegacyV1 ? 10 : 12, barCount, leadIn, meters);
         if (barTicks > 0) songEnd = leadIn + barTicks;
         if (tracks.Count == 0) throw new InvalidDataException("Ballade SNG contains no readable parts.");
 
@@ -246,18 +252,21 @@ public static class SngConverter
 
     /// <summary>
     /// Adds up the song's bars, which decide when it ends, and collects its later time
-    /// signatures. Returns zero when the list has no proper end; the longest part then
+    /// signatures. The list ends at its end mark or after the header's number of bars,
+    /// whichever comes first. Returns zero when it has no proper end; the longest part then
     /// decides when the song ends instead.
     /// </summary>
-    private static int ReadBars(ReadOnlySpan<byte> data, int start, int end, int recordSize, int leadIn, List<Meter> meters)
+    /// <param name="count">The number of bars in the header; zero when it says nothing.</param>
+    private static int ReadBars(ReadOnlySpan<byte> data, int start, int end, int recordSize,
+                                int count, int leadIn, List<Meter> meters)
     {
-        int ticks = 0;
+        int ticks = 0, bars = 0;
         var later = new List<Meter>();
         int previous = -1;
         for (int at = start; at + recordSize <= end; at += recordSize)
         {
             int length = U16(data, at);
-            if (data.Slice(at, 6).SequenceEqual(EndOfBars))
+            if (count != 0 && bars == count || data.Slice(at, 6).SequenceEqual(EndOfBars))
             {
                 meters.AddRange(later);
                 return ticks;
@@ -270,6 +279,7 @@ public static class SngConverter
                 later.Add(new Meter(leadIn + ticks, numerator, denominator));
             previous = signature;
             ticks += length;
+            bars++;
         }
         return 0;
     }
@@ -284,8 +294,12 @@ public static class SngConverter
     }
 
     /// <summary>Adds a part's notes and returns the part's length in ticks.</summary>
+    /// <param name="off">
+    /// The part is turned off: it takes its time but starts no notes. SNG2S still writes the
+    /// Note-offs, which do nothing.
+    /// </param>
     private static int AddNotes(
-        ReadOnlySpan<byte> data, int stream, int used, int channel, int shift, int leadIn, Track track)
+        ReadOnlySpan<byte> data, int stream, int used, int channel, int shift, bool off, int leadIn, Track track)
     {
         var records = new List<NoteRecord>();
         int tick = 0, step = 0, shiftBefore = 0, waitBefore = 0;
@@ -342,7 +356,7 @@ public static class SngConverter
 
             foreach (var timer in timers.Where(item => item.Value <= at).ToArray())
             {
-                int outputKey = Math.Clamp(timer.Key + shift, 0, 127);
+                int outputKey = Transpose(timer.Key, shift);
                 track.Events.Add(new MidiOutEvent(leadIn + timer.Value, ExpiryOrder,
                     [(byte)(0x90 | channel), (byte)outputKey, 0]));
                 timers.Remove(timer.Key);
@@ -352,7 +366,7 @@ public static class SngConverter
             {
                 var record = records[index++];
                 int rawKey = record.Key;
-                int outputKey = Math.Clamp(rawKey + shift, 0, 127);
+                int outputKey = Transpose(rawKey, shift);
                 bool hasTimer = timers.TryGetValue(rawKey, out int expiry);
                 if (record.RepeatsTie && !hasTimer) continue;
                 bool registerTimer = true;
@@ -371,7 +385,7 @@ public static class SngConverter
                 if (registerTimer && record.Flags != 0x40)
                     timers[rawKey] = at + record.Duration;
 
-                if (record.Flags != 0xC0)
+                if (record.Flags != 0xC0 && !off)
                     track.Events.Add(new MidiOutEvent(leadIn + at, eventOrder++,
                         [(byte)(0x90 | channel), (byte)outputKey, record.Velocity]));
             }
@@ -380,11 +394,16 @@ public static class SngConverter
         return length;
     }
 
+    /// <summary>Transposes a key. One that would leave the MIDI range stays where it was.</summary>
+    private static int Transpose(int key, int shift)
+        => key + shift is >= 0 and <= 127 and var moved ? moved : key;
+
     /// <summary>Reads the tempo curve as absolute output ticks.</summary>
     /// <remarks>
     /// Each record is a step to the next record and a slider value, where 64 is the base
     /// tempo. The first record takes effect after the setup messages, the others one tick
-    /// ahead of their position in the song.
+    /// ahead of their position in the song. A record without a step is passed over, and a
+    /// value of 255 or more ends the curve.
     /// </remarks>
     private static List<TempoPoint> ReadTempi(
         ReadOnlySpan<byte> data, Layout layout, int start, int end,
@@ -399,12 +418,15 @@ public static class SngConverter
         {
             int first = start + marker + (layout.IsLegacyV1 ? 10 : 12);
             int steps = 0;
+            bool opening = true;
             for (int at = first; at + 4 <= end; at += 4)
             {
                 int step = U16(data, at), value = U16(data, at + 2);
-                if (value is 0 or > 500) break;
+                // A zero is no tempo at all, so what follows is taken not to be the curve.
+                if (value is 0 or >= 255) break;
+                if (step == 0) continue;
 
-                int tick = at == first ? setupTicks : leadIn - 1 + steps;
+                int tick = opening ? setupTicks : leadIn - 1 + steps;
                 int tempo = Math.Clamp(baseTempo * value / 64, 1, 480);
                 // Curve changes are rounded to whole milliseconds per quarter note.
                 if (tempo != current)
@@ -412,6 +434,7 @@ public static class SngConverter
                 current = tempo;
                 if (tick <= leadIn) tempoAtLeadIn = tempo;
                 steps += step;
+                opening = false;
             }
         }
 
