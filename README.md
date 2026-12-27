@@ -7,7 +7,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
 
 > [!NOTE]
 > This is an **unofficial version** of [Glosa by hsshss](https://github.com/hsshss/glosa) with features of its own added.
-> The main ones are playing Ballade (`.sng`) files, showing lyrics, pictures and documents, and black and white keys in the monitor.
+> The main ones are playing Ballade (`.sng`) files, showing lyrics, pictures and documents, black and white keys in the monitor, and a "Classic" layout with everything in one window.
 > Please report problems in this version [here](https://github.com/pikachu364/glosa/issues), not to the original project.
 
 ![The main window: the playlist shows the target module detected for each song, and the LCD panel shows the song's text and dot picture](images/main-window.png)
@@ -32,6 +32,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
 - **Capital Tone Fallback (CTF)** — On the SC-55mkII and later Sound Canvas models, plays tones the model lacks with a close tone, as the SC-55 does.
 - **LCD panel** — Reproduces the module's LCD (16 characters × 2 lines of text and a 16 × 16 dot picture).
   When no picture is shown, it becomes a level meter. **LCD panel color** in Preferences chooses its color.
+- **Two window layouts** — **Window layout** in Preferences switches between the usual **Standard** one and **Classic**, with everything in one window ([The window](#the-window)).
 - **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name.
 - **Words and pictures** — Shows the lyrics inside a MIDI file, the words of MIMPI's WRD files and pictures in the MAG format as the song plays (**Window → Words and Pictures...**).
   Put a `.wrd` or `.mag` of the song's name in its folder or archive.
@@ -180,6 +181,10 @@ Choose **Classic** for **Window layout** in Preferences to have these in one win
   Karaoke is the same as Words and Pictures, and Docs the same as Documents.
 - Lamps light for what the song was written for (**XG**, **GS** for the SC-55 and the like, **88**, **88PRO**, **8850**, **GM** or **GM2**) and for what came with it (**WRD**, **LYRIC**, **DOC**).
 - Bars and beats are counted in 4/4 for a song that gives no time signature, and for Recomposer songs.
+
+<img src="images/classic.png" width="640" alt="The Classic layout with the monitor open: along the bottom are the LCD panel, what is playing with its lamps, the transport buttons and the buttons that choose the pane">
+
+<img src="images/classic-lyrics.png" width="640" alt="The Classic layout with Karaoke open: the line being sung is colored">
 
 These are not shown:
 
