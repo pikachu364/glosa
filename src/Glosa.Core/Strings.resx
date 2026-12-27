@@ -99,6 +99,15 @@
   <data name="RcpSameMeasureCycle" xml:space="preserve">
     <value>Same-measure references go round in a circle</value>
   </data>
+  <data name="SequencerBroken" xml:space="preserve">
+    <value>The song data is broken</value>
+  </data>
+  <data name="SequencerNoNotes" xml:space="preserve">
+    <value>The song has nothing to play</value>
+  </data>
+  <data name="SequencerVersion" xml:space="preserve">
+    <value>This version of the format is not supported</value>
+  </data>
   <data name="RuleUnreadable" xml:space="preserve">
     <value>'{0}' cannot be read as a rule (unreadable fields are registered as 0)</value>
   </data>

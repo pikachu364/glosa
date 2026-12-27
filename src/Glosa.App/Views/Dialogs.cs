@@ -11,6 +11,7 @@ internal static class Dialogs
         new(Strings.FileTypeSongs)
         {
             Patterns = AnyCase("*.mid", "*.midi", "*.rmi", "*.rcp", "*.r36", "*.g18", "*.g36", "*.sng",
+                               "*.mcp", "*.mm2", "*.mm3", "*.ssw", "*.seq",
                                "*.lzh", "*.lha", "*.zip"),
         };
 

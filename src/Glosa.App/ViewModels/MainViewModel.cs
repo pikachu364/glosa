@@ -1082,7 +1082,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     internal static string FormatOf(string path, int format)
     {
         string kind = Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
-        return kind is "RCP" or "R36" or "G18" or "G36" or "SNG" ? kind : $"SMF {format}";
+        return kind is "RCP" or "R36" or "G18" or "G36" or "SNG"
+                    or "MCP" or "MM2" or "MM3" or "SSW" or "SEQ" ? kind : $"SMF {format}";
     }
 
     /// <summary>

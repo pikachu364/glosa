@@ -14,10 +14,12 @@ public static class SongFiles
 {
     /// <summary>
     /// What the reader can open: SMF, its RIFF wrapper RMI, Recomposer's four formats
-    /// (RCP, R36, G18 and G36), and Roland/Boss Ballade SNG.
+    /// (RCP, R36, G18 and G36), Roland/Boss Ballade SNG, and the data of five more Japanese
+    /// sequencers (MCP, MM2, MM3, SSW and SEQ).
     /// </summary>
     public static readonly string[] Extensions =
-        [".mid", ".midi", ".rmi", ".rcp", ".r36", ".g18", ".g36", ".sng"];
+        [".mid", ".midi", ".rmi", ".rcp", ".r36", ".g18", ".g36", ".sng",
+         ".mcp", ".mm2", ".mm3", ".ssw", ".seq"];
 
     /// <summary>
     /// Expands folders and keeps only playable files, in the order given; a folder's own

@@ -96,6 +96,15 @@
   <data name="RcpSameMeasureCycle" xml:space="preserve">
     <value>同一小節の参照が循環しています</value>
   </data>
+  <data name="SequencerBroken" xml:space="preserve">
+    <value>曲のデータが壊れています</value>
+  </data>
+  <data name="SequencerNoNotes" xml:space="preserve">
+    <value>曲の中に演奏するものがありません</value>
+  </data>
+  <data name="SequencerVersion" xml:space="preserve">
+    <value>この版の形式には対応していません</value>
+  </data>
   <data name="RuleUnreadable" xml:space="preserve">
     <value>'{0}' は規則として読めません (読めないフィールドは0として登録します)</value>
   </data>
