@@ -99,7 +99,10 @@ public sealed class NoteStrip : Control
         Size size = Bounds.Size;
         if (size.Width <= 0 || size.Height <= 0) return;
 
-        double scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+        // Pixels of the screen to a unit here, the monitor's own zoom included.
+        double scale = 1;
+        if (TopLevel.GetTopLevel(this) is { } top)
+            scale = top.RenderScaling * (this.TransformToVisual(top)?.M11 ?? 1);
         Palette palette = Look == KeyboardLook.Light ? Light : Dark;
 
         context.FillRectangle(palette.White, new Rect(size));

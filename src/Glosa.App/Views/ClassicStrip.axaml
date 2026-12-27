@@ -92,7 +92,8 @@
                             <Border Classes="lamp" Classes.lit="{Binding Is88}"><TextBlock Text="88" /></Border>
                             <Border Classes="lamp" Classes.lit="{Binding Is88Pro}"><TextBlock Text="88PRO" /></Border>
                             <Border Classes="lamp" Classes.lit="{Binding Is8850}"><TextBlock Text="8850" /></Border>
-                            <Border Classes="lamp" Classes.lit="{Binding IsGm}"><TextBlock Text="MIDI" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding IsGm}"><TextBlock Text="GM" /></Border>
+                            <Border Classes="lamp" Classes.lit="{Binding IsGm2}"><TextBlock Text="GM2" /></Border>
                             <Panel Width="12" />
                             <Border Classes="lamp" Classes.lit="{Binding HasWrd}"><TextBlock Text="WRD" /></Border>
                             <Border Classes="lamp" Classes.lit="{Binding HasLyrics}"><TextBlock Text="LYRIC" /></Border>
