@@ -1407,6 +1407,24 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Fix.
+        /// </summary>
+        public static string MonitorFixVolume {
+            get {
+                return ResourceManager.GetString("MonitorFixVolume", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Keeps this part at its volume, whatever the song does. Off, a part you set stays in proportion as the song changes its volume.
+        /// </summary>
+        public static string MonitorFixVolumeTip {
+            get {
+                return ResourceManager.GetString("MonitorFixVolumeTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Keys.
         /// </summary>
         public static string MonitorKeys {
@@ -1479,7 +1497,7 @@ namespace Glosa.App {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Drag to hold the part at a volume (Shift for fine steps). Double-click to follow the song again.
+        ///   Looks up a localized string similar to Drag to change the volume of the part (Shift for fine steps). Double-click to follow the song again.
         /// </summary>
         public static string MonitorVolumeTip {
             get {

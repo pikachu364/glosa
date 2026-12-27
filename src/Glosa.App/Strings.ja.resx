@@ -488,6 +488,12 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="MonitorChord" xml:space="preserve">
     <value>コード</value>
   </data>
+  <data name="MonitorFixVolume" xml:space="preserve">
+    <value>固定</value>
+  </data>
+  <data name="MonitorFixVolumeTip" xml:space="preserve">
+    <value>チェックを入れると、このパートだけ、曲の強弱に関係なく今の音量のまま動きません</value>
+  </data>
   <data name="MonitorKeys" xml:space="preserve">
     <value>鍵盤</value>
   </data>
@@ -513,7 +519,7 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
     <value>クリックすると、音量（0〜127）を打ち込めます。Enter で決定します</value>
   </data>
   <data name="MonitorVolumeTip" xml:space="preserve">
-    <value>動かすと、その音量のままにします（Shift を押しながらで細かく）。ダブルクリックで曲どおりに戻ります</value>
+    <value>動かすと、このパートの音量を変えられます（Shift を押しながらで細かく）。ダブルクリックで曲どおりに戻ります</value>
   </data>
   <data name="NewPlaylistName" xml:space="preserve">
     <value>プレイリスト</value>

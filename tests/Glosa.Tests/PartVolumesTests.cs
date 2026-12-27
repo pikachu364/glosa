@@ -43,15 +43,86 @@ public class PartVolumesTests
     public PartVolumesTests()
         => _filter = new EmulationFilter(_sink, new EmulationSettings(), new PatchMapSet(), volumes: _volumes);
 
+    /// <summary>Sets a volume as the monitor does.</summary>
+    private void Set(int port, int channel, int volume)
+        => _volumes.Hold(port, channel, volume, _filter.Panel.VolumeOn(port, channel));
+
     private static uint Volume(int channel, int value) => (uint)(0xB0 | channel | 0x07 << 8 | value << 16);
 
     private static uint Note(int channel) => (uint)(0x90 | channel | 60 << 8 | 100 << 16);
 
     [Fact]
+    public void AVolumeSetByHandKeepsItsProportionToTheSongs()
+    {
+        _filter.SendShort(0, Volume(0, 100));
+        Set(0, 0, 50);
+        _filter.SendWaiting();
+        foreach (int song in (int[])[80, 40, 0, 100, 127]) _filter.SendShort(0, Volume(0, song));
+        Assert.Equal(["0:B0 07 64", "0:B0 07 32", "0:B0 07 28", "0:B0 07 14", "0:B0 07 00", "0:B0 07 32", "0:B0 07 40"],
+                     _sink.Take());
+
+        // Made louder, it stops at the most there is.
+        _filter.SendShort(0, Volume(0, 50));
+        Set(0, 0, 100);
+        _filter.SendWaiting();
+        _filter.SendShort(0, Volume(0, 90));
+        Assert.Equal("0:B0 07 7F", _sink.Take()[^1]);
+    }
+
+    [Fact]
+    public void AVolumeSetWhileTheSongHasThePartSilentIsHeard()
+    {
+        _filter.SendShort(0, Volume(0, 0));
+        Set(0, 0, 50);
+        _filter.SendWaiting();
+        _filter.SendShort(0, Volume(0, 80));
+        Assert.Equal(["0:B0 07 00", "0:B0 07 32", "0:B0 07 28"], _sink.Take());
+    }
+
+    [Fact]
+    public void FixingLeavesAPartWhereItIsAndLettingGoPutsItBackInProportion()
+    {
+        Set(0, 0, 50);
+        _filter.SendShort(0, Volume(0, 80));
+        _volumes.Fix(0, 0, true, _filter.Panel.VolumeOn(0, 0));
+        _filter.SendWaiting();
+        _filter.SendShort(0, Volume(0, 20));
+        Assert.Equal(["0:B0 07 28", "0:B0 07 28", "0:B0 07 28"], _sink.Take());
+
+        _volumes.Fix(0, 0, false, _filter.Panel.VolumeOn(0, 0));
+        _filter.SendWaiting();
+        Assert.Equal(["0:B0 07 0A"], _sink.Take());
+    }
+
+    [Fact]
+    public void OnlyThePartFixedStaysAndItNeedNotBeSetByHand()
+    {
+        PartRowViewModel one = Row(0, 0), other = Row(0, 1);
+        _filter.SendShort(0, Volume(0, 90));
+        one.VolumeFixed = true;
+        other.Volume = 50;
+        foreach (int channel in (int[])[0, 1]) _filter.SendShort(0, Volume(channel, 20));
+        one.Refresh();
+        other.Refresh();
+        Assert.Equal((90, true, true), (one.Volume, one.VolumeFixed, one.VolumeHeld));
+        Assert.Equal((10, false, true), (other.Volume, other.VolumeFixed, other.VolumeHeld));
+        Assert.Equal(["0:B0 07 5A", "0:B0 07 5A", "0:B1 07 0A"], _sink.Take());
+
+        one.VolumeFixed = false;
+        Assert.Equal((20, false), (one.Volume, one.VolumeHeld));
+
+        // The song's own again, the check goes with it.
+        one.VolumeFixed = true;
+        one.FollowSong();
+        Assert.Equal((20, false, false), (one.Volume, one.VolumeFixed, one.VolumeHeld));
+    }
+
+    [Fact]
     public void TheSongsVolumeGivesWayToTheOneHeldAndIsBackWhenLetGo()
     {
         _filter.SendShort(1, Volume(2, 90));
-        _volumes.Hold(1, 2, 30);
+        _volumes.Fix(1, 2, true, 90);
+        Set(1, 2, 30);
         Assert.Equal(1, _filter.WaitingPort);
         _filter.SendWaiting();
         Assert.Null(_filter.WaitingPort);
@@ -61,7 +132,7 @@ public class PartVolumesTests
         Assert.Equal(["1:B2 07 5A", "1:B2 07 1E", "1:B2 07 1E", "1:B3 07 46"], _sink.Take());
 
         // To where the song has it by now, not where it was when it was taken over.
-        _volumes.Hold(1, 2, null);
+        _volumes.Release(1, 2);
         _filter.SendWaiting();
         Assert.Equal(["1:B2 07 50"], _sink.Take());
     }
@@ -69,9 +140,9 @@ public class PartVolumesTests
     [Fact]
     public void APartTheSongSetsNoVolumeForGoesBackToWhatAResetLeaves()
     {
-        _volumes.Hold(0, 0, 0);
+        Set(0, 0, 0);
         _filter.SendWaiting();
-        _volumes.Hold(0, 0, null);
+        _volumes.Release(0, 0);
         _filter.SendWaiting();
         Assert.Equal(["0:B0 07 00", "0:B0 07 64"], _sink.Take());
     }
@@ -80,9 +151,9 @@ public class PartVolumesTests
     public void AZeroTheSongSetIsAVolumeLikeAnyOther()
     {
         _filter.SendShort(0, Volume(0, 0));
-        _volumes.Hold(0, 0, 50);
+        Set(0, 0, 50);
         _filter.SendWaiting();
-        _volumes.Hold(0, 0, null);
+        _volumes.Release(0, 0);
         _filter.SendWaiting();
         Assert.Equal(["0:B0 07 00", "0:B0 07 32", "0:B0 07 00"], _sink.Take());
     }
@@ -94,7 +165,8 @@ public class PartVolumesTests
     [InlineData("F07E7F0901F7")]                // GM System On
     public void AfterAnExclusiveTheVolumeHeldGoesOutAheadOfTheNextNote(string exclusive)
     {
-        _volumes.Hold(0, 0, 40);
+        _volumes.Fix(0, 0, true, _filter.Panel.VolumeOn(0, 0));
+        Set(0, 0, 40);
         _filter.SendWaiting();
         _filter.SendLong(0, Convert.FromHexString(exclusive.Replace(" ", "")));
         _sink.Take();
@@ -108,7 +180,7 @@ public class PartVolumesTests
     [Fact]
     public void AnExclusiveForTheDisplayAsksForNothing()
     {
-        _volumes.Hold(0, 0, 40);
+        Set(0, 0, 40);
         _filter.SendWaiting();
         _filter.SendLong(0, Convert.FromHexString("F04110451210000041" + "2FF7"));
         _sink.Take();
@@ -120,15 +192,15 @@ public class PartVolumesTests
     public void TheMachineIsPutBackOnlyWhereItWasMoved()
     {
         _filter.SendShort(0, Volume(4, 80));
-        _volumes.Hold(0, 5, 10);
-        _volumes.Hold(0, 6, 20);
+        Set(0, 5, 10);
+        Set(0, 6, 20);
         _filter.SendWaiting();
         _volumes.Clear();
 
         Assert.Null(_filter.WaitingPort);
         Assert.Equal([(0, 5)], _volumes.TakeMoved());
         Assert.Empty(_volumes.TakeMoved());
-        Assert.Null(_volumes.Held(0, 6));
+        Assert.Null(_volumes.Held(0, 6, _filter.Panel.VolumeOn(0, 6)));
     }
 
     [Fact]
@@ -156,14 +228,14 @@ public class PartVolumesTests
         player.Play();
         Assert.True(SpinWait.SpinUntil(() => { lock (_sink.Sent) return _sink.Sent.Count == (open ? 2 : 1); }, 5000));
 
-        _volumes.Hold(0, 0, 25);
+        Set(0, 0, 25);
         bool sent = SpinWait.SpinUntil(() => { lock (_sink.Sent) return _sink.Sent.Contains("0:B0 07 19"); },
                                        open ? 300 : 5000);
         Assert.Equal(!open, sent);
 
         if (open) return;
         player.Pause();
-        _volumes.Hold(0, 0, 26);
+        Set(0, 0, 26);
         Assert.True(SpinWait.SpinUntil(() => { lock (_sink.Sent) return _sink.Sent.Contains("0:B0 07 1A"); }, 5000));
     }
 
@@ -185,13 +257,13 @@ public class PartVolumesTests
             using var player = new Glosa.App.Services.PlayerService();
             player.Controller.SetPlaylist(list);
             await player.Controller.Play(0);
-            player.Volumes.Hold(0, 0, 10);
+            player.Volumes.Hold(0, 0, 10, 100);
             await player.Controller.Stop();
             await player.Controller.Play(0);
-            Assert.Equal(10, player.Volumes.Held(0, 0));
+            Assert.Equal(10, player.Volumes.Held(0, 0, 100));
 
             await player.Controller.Next();
-            Assert.Null(player.Volumes.Held(0, 0));
+            Assert.Null(player.Volumes.Held(0, 0, 100));
         }
         finally
         {
@@ -211,13 +283,14 @@ public class PartVolumesTests
         _filter.SendShort(0, Volume(0, 90));
         row.Refresh();
         Assert.Equal((90, false), (row.Volume, row.VolumeHeld));
-        Assert.Null(_volumes.Held(0, 0));
+        Assert.Null(_volumes.Held(0, 0, _filter.Panel.VolumeOn(0, 0)));
 
+        _volumes.Fix(0, 0, true, _filter.Panel.VolumeOn(0, 0));
         row.Volume = 40.4;
         _filter.SendShort(0, Volume(0, 80));
         row.Refresh();
         Assert.Equal((40.4, true), (row.Volume, row.VolumeHeld));
-        Assert.Equal(40, _volumes.Held(0, 0));
+        Assert.Equal(40, _volumes.Held(0, 0, _filter.Panel.VolumeOn(0, 0)));
 
         row.FollowSong();
         Assert.Equal((80, false), (row.Volume, row.VolumeHeld));
@@ -231,9 +304,9 @@ public class PartVolumesTests
         PartRowViewModel moved = Row(1, 1), deaf = Row(1, 2);
         moved.Volume = 20;
         deaf.Volume = 20;
-        Assert.Equal(20, _volumes.Held(0, 3));
-        Assert.Null(_volumes.Held(1, 1));
-        Assert.Null(_volumes.Held(1, 2));
+        Assert.Equal(20, _volumes.Held(0, 3, _filter.Panel.VolumeOn(0, 3)));
+        Assert.Null(_volumes.Held(1, 1, _filter.Panel.VolumeOn(1, 1)));
+        Assert.Null(_volumes.Held(1, 2, _filter.Panel.VolumeOn(1, 2)));
 
         deaf.Refresh();
         Assert.Equal((100, false), (deaf.Volume, deaf.VolumeHeld));

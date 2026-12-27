@@ -174,7 +174,8 @@ TMIDI definition files are not included with this software. Use one exported fro
 ### The window
 
 - **Window → Monitor...** shows the state of each part. **Monitor keyboard** in Preferences chooses the colors of its keyboards.
-  - To change a part's volume, move its slider, or click the number and type 0 to 127. The number is then shown in color, and the part stays at that volume until another song is played. Double-click the slider to go back to the volume in the song.
+  - To change a part's volume, move its slider, or click the number and type 0 to 127. The number is then shown in color, and the part keeps its proportion as the song changes its own volume. Double-click the slider, or play another song, to go back to the volume in the song.
+  - A part with **Fix** checked stays at its volume instead, whatever the song does.
 - **Window → Words and Pictures...** shows lyrics and pictures along with the song.
   - The words of a `.wrd` of the song's name are shown if there is one. Otherwise the lyrics inside the song (its lyric events) are, colored as they are sung.
   - A `.mag` of the song's name is shown as a picture.
