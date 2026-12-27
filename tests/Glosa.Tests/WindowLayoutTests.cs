@@ -4,6 +4,7 @@ using Glosa.App.Controls;
 using Glosa.App.Services;
 using Glosa.App.ViewModels;
 using Glosa.App.Views;
+using Glosa.Core.Emulation;
 using Glosa.Core.Smf;
 using Glosa.Core.Wrd;
 
@@ -106,6 +107,59 @@ public class WindowLayoutTests : ConfigFolder
         Assert.Null(bars.PlaceAt(0));
         Assert.Equal(0, bars.Bars);
     }
+
+    [Theory]
+    [InlineData("MU50", "XG", "XG")]
+    [InlineData("MU2000", "XG", "XG")]
+    [InlineData("SC-55", "GS", "GS")]
+    [InlineData("SC-88", "SC88", "88")]
+    [InlineData("SC-88Pro", "SC88", "88PRO")]
+    [InlineData("SC-8850", "SC88", "8850")]
+    [InlineData("My Canvas", "sc88", "88")]
+    [InlineData("GM", "GM", "GM")]
+    [InlineData("GM", "GM", "GM2", 2)]
+    [InlineData("THRU", null, "")]
+    [InlineData("THRU", null, "GM", 1)]
+    [InlineData("THRU", null, "GM2", 2)]
+    [InlineData("MU2000", "XG", "XG", 1)]
+    [InlineData("SC-8850", "SC88", "8850", 2)]
+    [InlineData("CM-64", "MT32", "", 1)]
+    public void OneLampAtMostSaysWhatTheSongWasWrittenFor(string module, string? type, string lamp, int gmLevel = 0) => Headless.Run(() =>
+    {
+        using var model = new MainViewModel { Target = MainViewModel.KindOf(module, type, gmLevel) };
+
+        (string Lamp, bool Lit)[] lamps =
+            [("XG", model.IsXg), ("GS", model.IsGs), ("88", model.Is88), ("88PRO", model.Is88Pro),
+             ("8850", model.Is8850), ("GM", model.IsGm), ("GM2", model.IsGm2)];
+        Assert.Equal(lamp, string.Concat(lamps.Where(l => l.Lit).Select(l => l.Lamp)));
+    });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0, 0x02)]
+    [InlineData(1, 0x01)]
+    [InlineData(2, 0x03)]
+    [InlineData(2, 0x01, 0x03)]
+    [InlineData(2, 0x03, 0x01)]
+    public void TheLevelOfGeneralMidiIsTheHighestTheSongTurnsOn(int level, params int[] said)
+    {
+        MidiSequence song = SmfReader.Read(new SmfBuilder(480).Track(t =>
+        {
+            foreach (int what in said) t.SysEx(0, [0x7E, 0x7F, 0x09, (byte)what, 0xF7]);
+            t.End(0);
+        }).Build());
+
+        Assert.Equal(level, GmLevel.Of(song));
+    }
+
+    [Theory]
+    [InlineData(693, 495, 1)]
+    [InlineData(400, 300, 1)]
+    [InlineData(1920, 500, 1)]
+    [InlineData(1920, 900, 1.8)]
+    [InlineData(1400, 3000, 2)]
+    public void TheMonitorGrowsWithItsRoomAndNeverShrinks(double width, double height, double zoom)
+        => Assert.Equal(zoom, MonitorView.ZoomFor(new Avalonia.Size(width, height)), 3);
 
     [Theory]
     [InlineData("a.mid", 0, "SMF 0")]

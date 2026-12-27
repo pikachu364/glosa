@@ -179,6 +179,8 @@ DEF の `[LiquidBackLight]` を読む `Core` の `Backlight` はそのまま残�
 
 音量とパンは表示専用のバーで出す。以前はスライダで CC#7 / CC#10 をポートへ直接送れたが、この機能は外した。
 
+窓を広げると、16 パートが収まる範囲で全体を同じ比率で拡大する（`MonitorView.ZoomFor`）。行の高さと文字を固定して横だけを伸ばしていたときは、全画面で鍵盤が平たくなった。
+
 ## 音源自動判別
 
 曲が「どの音源向けに書かれたか」を、曲のまわりの文字列（フォルダパス・ファイル名・曲名・添付ドキュメント）から探す（`ModuleDetector`）。
@@ -264,6 +266,7 @@ dotnet run --project src/Glosa.Cli -- detect src/Glosa.App/define.yaml song1.mid
 - 中央のビューは、初めて出すときに作り、あとは表示・非表示を切り替える（`MainWindow.ShowPane`）。標準の並びでは作らないので、負担は無い。
 - 再生ボタン・シークバー・マスター音量は `TransportView`・`SeekBarView`・`MasterVolumeView` に分け、両方の並びで使う。
 - ステータスバーは出さない。内容は曲の情報に出し、全文はそのツールチップに出す。
+- 対象音源のランプは `initializeType` で決め、どれも同じ初期化をする SC-88 以降だけは名前で分ける（`MainViewModel.KindOf`）。点くのは多くても 1 つ。GM と GM2 は、対象音源が GM か、わからない（THRU）ときに、曲の中の GM システムオン・GM2 システムオンで決める（`GmLevel.Of`）。GS や XG の曲も先頭に GM システムオンを置くことが多いので、それらでは見ない。各社のロゴは商標なので使わず、文字で出す。
 - テンポ・小節・拍は `BarMap.PlaceAt` が出す。SMPTE の曲には小節が無いので「-」になる。
 
 ## ステータスバーとメッセージ

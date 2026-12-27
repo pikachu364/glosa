@@ -876,31 +876,31 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
     <value>なし</value>
   </data>
   <data name="ReadoutBar" xml:space="preserve">
-    <value>小節</value>
+    <value>BAR</value>
   </data>
   <data name="ReadoutBeat" xml:space="preserve">
-    <value>拍</value>
+    <value>BEAT</value>
   </data>
   <data name="ReadoutFormat" xml:space="preserve">
-    <value>形式</value>
+    <value>FORMAT</value>
   </data>
   <data name="ReadoutMap" xml:space="preserve">
-    <value>ポートマップ</value>
+    <value>PORT MAP</value>
   </data>
   <data name="ReadoutOutput" xml:space="preserve">
-    <value>出力音源</value>
+    <value>OUTPUT</value>
   </data>
   <data name="ReadoutTarget" xml:space="preserve">
-    <value>対象音源</value>
+    <value>TARGET</value>
   </data>
   <data name="ReadoutTempo" xml:space="preserve">
-    <value>テンポ</value>
+    <value>BPM</value>
   </data>
   <data name="ReadoutTime" xml:space="preserve">
-    <value>時間</value>
+    <value>TIME</value>
   </data>
   <data name="ReadoutTitle" xml:space="preserve">
-    <value>曲名</value>
+    <value>TITLE</value>
   </data>
   <data name="RenamePlaylist" xml:space="preserve">
     <value>プレイリスト名の変更</value>

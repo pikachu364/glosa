@@ -1056,11 +1056,12 @@ public class SequencerTests
             InfiniteLoopRepeatCount = 3,
         };
 
+        double start = sink.NowMs;
         Assert.Equal(4, PlayCountingNotes(sequence, options, sink));
 
         // Three 100 ms passes, so the trailing note lands near 300 ms rather than at 100 ms.
-        double first = sink.Shorts[0].Ms;
-        Assert.InRange(sink.Shorts[^1].Ms - first, 220, 450);
+        // Counted from the start of playback, as the first note can come late on a busy machine.
+        Assert.InRange(sink.Shorts[^1].Ms - start, 220, 450);
     }
 
     [Fact]

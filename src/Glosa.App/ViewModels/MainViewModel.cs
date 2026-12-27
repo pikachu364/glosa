@@ -722,7 +722,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>The screen of the words and pictures; null when the song has none.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NothingToShow))]
+    [NotifyPropertyChangedFor(nameof(NothingToShow), nameof(HasWrd))]
     public partial WrdScreen? WrdScreen { get; set; }
 
     [ObservableProperty]
@@ -733,7 +733,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// be looked at and shows its own.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NothingToShow))]
+    [NotifyPropertyChangedFor(nameof(NothingToShow), nameof(HasLyrics))]
     public partial SongLyrics? Lyrics { get; set; }
 
     /// <summary>How much of <see cref="Lyrics"/> has been sung.</summary>
@@ -745,6 +745,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>The documents that came with the song, the one to read first at the top.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDocument))]
     public partial IReadOnlyList<DocumentChoice> Documents { get; set; } = [];
 
     [ObservableProperty]
@@ -1012,8 +1013,59 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     public partial string OutputText { get; set; } = NothingSaid;
 
+    /// <summary>What the lamps of the classic layout's readout tell apart.</summary>
+    internal enum TargetKind { Other, GM, GM2, XG, GS, SC88, SC88Pro, SC8850 }
+
+    /// <summary>What the song was written for, as far as the lamps tell it: one of them lights.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsXg), nameof(IsGs), nameof(IsGm), nameof(IsGm2), nameof(Is88), nameof(Is88Pro), nameof(Is8850))]
+    internal partial TargetKind Target { get; set; }
+
+    public bool IsXg => Target == TargetKind.XG;
+    public bool IsGs => Target == TargetKind.GS;
+    public bool Is88 => Target == TargetKind.SC88;
+    public bool Is88Pro => Target == TargetKind.SC88Pro;
+    public bool Is8850 => Target == TargetKind.SC8850;
+    public bool IsGm => Target == TargetKind.GM;
+    public bool IsGm2 => Target == TargetKind.GM2;
+
+    /// <summary>
+    /// Tells a module by how it is reset, and the later Sound Canvases, which are all reset
+    /// alike, by name. One added in define.override.yaml under a name of its own counts as an SC-88.
+    /// </summary>
+    /// <param name="gmLevel">
+    /// What the song says of itself (<see cref="GmLevel.Of"/>), which counts when its
+    /// module is a General MIDI one or was not found out.
+    /// </param>
+    internal static TargetKind KindOf(string module, string? initializeType, int gmLevel) => initializeType?.ToUpperInvariant() switch
+    {
+        null or InitializeType.GM when gmLevel == 2 => TargetKind.GM2,
+        null when gmLevel == 1 => TargetKind.GM,
+        InitializeType.XG => TargetKind.XG,
+        InitializeType.GS => TargetKind.GS,
+        InitializeType.GM => TargetKind.GM,
+        InitializeType.SC88 => module.ToUpperInvariant() switch
+        {
+            "SC-88PRO" => TargetKind.SC88Pro,
+            "SC-8850" => TargetKind.SC8850,
+            _ => TargetKind.SC88,
+        },
+        _ => TargetKind.Other,
+    };
+
+    /// <summary>Whether a <c>.wrd</c> or a <c>.mag</c> came with the song.</summary>
+    public bool HasWrd => WrdScreen is not null;
+
+    /// <summary>Whether the song's own lyrics are there to show.</summary>
+    public bool HasLyrics => Lyrics is not null;
+
+    public bool HasDocument => Documents.Count > 0;
+
     /// <summary>Where the bars of the song playing fall.</summary>
     private BarMap? _bars;
+
+    /// <summary>The level of General MIDI the song asks for.</summary>
+    private int _gmLevel;
 
     private void ShowPlace(bool stopped)
     {
@@ -1918,6 +1970,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SongLyrics? lyrics = wrd is { HasScript: true } ? null : SongLyrics.Read(sequence);
 
         var bars = new BarMap(sequence);
+        int gmLevel = GmLevel.Of(sequence);
         string format = FormatOf(item.Path, sequence.Format);
 
         DocumentChoice[] documents =
@@ -1939,6 +1992,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Documents = documents;
             SelectedDocument = documents.FirstOrDefault();
             _bars = bars;
+            _gmLevel = gmLevel;
             FormatText = format;
             foreach (string problem in wrdProblems) Note(string.Format(Strings.NoteWrdProblem, problem));
             RefreshDevices();
@@ -2151,6 +2205,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string target = _moduleInForce.Length > 0
             ? Bracket(_moduleInForce, _moduleDetected) : NothingSaid;
         (MapText, TargetText, OutputText) = (map, target, use);
+        Target = KindOf(_moduleInForce, _define.InitializeTypeOf(_moduleInForce), _gmLevel);
 
         string emulation = DefinitionPath is not null && _moduleInForce.Length > 0
             ? _player.EmulationLabel

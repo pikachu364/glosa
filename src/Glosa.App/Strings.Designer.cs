@@ -2622,7 +2622,7 @@ namespace Glosa.App {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to TEMPO.
+        ///   Looks up a localized string similar to BPM.
         /// </summary>
         public static string ReadoutTempo {
             get {
