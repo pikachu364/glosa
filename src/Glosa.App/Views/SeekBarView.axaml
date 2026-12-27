@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Glosa.App"
+             xmlns:vm="using:Glosa.App.ViewModels"
+             x:Class="Glosa.App.Views.SeekBarView"
+             x:DataType="vm:MainViewModel">
+    <!--
+      The seek is sent on release (see the code-behind). Disabled while
+      stopped, since play would start the song over anyway.
+    -->
+    <Slider Minimum="0" Maximum="{Binding SeekMax}"
+            Value="{Binding PositionMs, Mode=TwoWay}"
+            IsEnabled="{Binding CanSeek}"
+            Loaded="OnSeekBarLoaded"
+            ToolTip.Tip="{x:Static l:Strings.TransportSeek}"
+            AutomationProperties.Name="{x:Static l:Strings.TransportSeek}" />
+</UserControl>

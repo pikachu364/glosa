@@ -176,6 +176,13 @@
                     <TextBlock Margin="0,4,0,0" Opacity="0.6" FontSize="11" TextWrapping="Wrap"
                                Text="{x:Static l:Strings.SettingsTakesEffectAtStart}" />
                     <StackPanel Classes="row" Margin="0,6,0,0">
+                        <TextBlock Classes="label" Text="{x:Static l:Strings.SettingsLayout}" />
+                        <ComboBox Width="140" ItemsSource="{Binding WindowLayouts}"
+                                  AutomationProperties.Name="{x:Static l:Strings.SettingsLayout}"
+                                  SelectedValueBinding="{ReflectionBinding Value}"
+                                  SelectedValue="{Binding WindowLayout}" />
+                    </StackPanel>
+                    <StackPanel Classes="row" Margin="0,6,0,0">
                         <TextBlock Classes="label" Text="{x:Static l:Strings.SettingsKeyboard}" />
                         <ComboBox Width="140" ItemsSource="{Binding KeyboardLooks}"
                                   AutomationProperties.Name="{x:Static l:Strings.SettingsKeyboard}"

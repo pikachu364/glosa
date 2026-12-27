@@ -383,6 +383,12 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="LanguageSystem" xml:space="preserve">
     <value>System default</value>
   </data>
+  <data name="LayoutClassic" xml:space="preserve">
+    <value>Classic</value>
+  </data>
+  <data name="LayoutStandard" xml:space="preserve">
+    <value>Standard</value>
+  </data>
   <data name="LcdEnlarge" xml:space="preserve">
     <value>Enlarge</value>
   </data>
@@ -394,6 +400,18 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="LcdStandard" xml:space="preserve">
     <value>Standard</value>
+  </data>
+  <data name="MainPaneDocument" xml:space="preserve">
+    <value>Docs</value>
+  </data>
+  <data name="MainPaneKaraoke" xml:space="preserve">
+    <value>Karaoke</value>
+  </data>
+  <data name="MainPaneList" xml:space="preserve">
+    <value>List</value>
+  </data>
+  <data name="MainPaneMonitor" xml:space="preserve">
+    <value>Monitor</value>
   </data>
   <data name="MenuAbout" xml:space="preserve">
     <value>About Glosa...</value>
@@ -860,6 +878,33 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="RatingNone" xml:space="preserve">
     <value>Not Rated</value>
   </data>
+  <data name="ReadoutBar" xml:space="preserve">
+    <value>BAR</value>
+  </data>
+  <data name="ReadoutBeat" xml:space="preserve">
+    <value>BEAT</value>
+  </data>
+  <data name="ReadoutFormat" xml:space="preserve">
+    <value>FORMAT</value>
+  </data>
+  <data name="ReadoutMap" xml:space="preserve">
+    <value>PORT MAP</value>
+  </data>
+  <data name="ReadoutOutput" xml:space="preserve">
+    <value>OUTPUT</value>
+  </data>
+  <data name="ReadoutTarget" xml:space="preserve">
+    <value>TARGET</value>
+  </data>
+  <data name="ReadoutTempo" xml:space="preserve">
+    <value>TEMPO</value>
+  </data>
+  <data name="ReadoutTime" xml:space="preserve">
+    <value>TIME</value>
+  </data>
+  <data name="ReadoutTitle" xml:space="preserve">
+    <value>TITLE</value>
+  </data>
   <data name="RenamePlaylist" xml:space="preserve">
     <value>Rename Playlist</value>
   </data>
@@ -946,6 +991,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="SettingsLanguage" xml:space="preserve">
     <value>Language</value>
+  </data>
+  <data name="SettingsLayout" xml:space="preserve">
+    <value>Window layout</value>
   </data>
   <data name="SettingsLcd" xml:space="preserve">
     <value>LCD panel color</value>

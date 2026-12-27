@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Glosa.App"
+             xmlns:vm="using:Glosa.App.ViewModels"
+             x:Class="Glosa.App.Views.TransportView"
+             x:DataType="vm:MainViewModel">
+    <!--
+      Stop, play, pause (the song's states), then previous and next (moving along the list).
+    -->
+    <!--
+      Each button is named by its tooltip: its face is a symbol, which is
+      what it would be read out as.
+    -->
+    <StackPanel Orientation="Horizontal" Spacing="3">
+        <Button Classes="transport" Content="■" Command="{Binding StopCommand}"
+                ToolTip.Tip="{x:Static l:Strings.TransportStop}"
+                AutomationProperties.Name="{x:Static l:Strings.TransportStop}" />
+        <!--
+          At most one of these two is lit: play while a song runs, pause
+          while it is held, neither when stopped.
+        -->
+        <Button Classes="transport play" Classes.playing="{Binding IsPlaying}"
+                Content="▶" Command="{Binding PlayCommand}"
+                ToolTip.Tip="{x:Static l:Strings.TransportPlay}"
+                AutomationProperties.Name="{x:Static l:Strings.TransportPlay}" />
+        <Button Classes="transport" Classes.paused="{Binding IsPaused}"
+                Content="❚❚" Command="{Binding PauseCommand}"
+                ToolTip.Tip="{x:Static l:Strings.TransportPause}"
+                AutomationProperties.Name="{x:Static l:Strings.TransportPause}" />
+        <Button Classes="transport" Content="|◀" Command="{Binding PreviousCommand}"
+                ToolTip.Tip="{x:Static l:Strings.TransportPrevious}"
+                AutomationProperties.Name="{x:Static l:Strings.TransportPrevious}" />
+        <Button Classes="transport" Content="▶|" Command="{Binding NextCommand}"
+                ToolTip.Tip="{x:Static l:Strings.TransportNext}"
+                AutomationProperties.Name="{x:Static l:Strings.TransportNext}" />
+    </StackPanel>
+</UserControl>

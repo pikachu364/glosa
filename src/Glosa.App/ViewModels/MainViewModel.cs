@@ -159,6 +159,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         UseMediaKeys = saved.UseMediaKeys;
         KeyboardLook = saved.KeyboardLook;
         LcdLook = saved.LcdLook;
+        WindowLayout = saved.WindowLayout;
+        MainPane = saved.MainPane;
         Language = Languages.Find(saved.Language);
         Order = saved.Order;
         Repeat = saved.Repeat;
@@ -265,6 +267,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.UseMediaKeys = UseMediaKeys;
         _settings.KeyboardLook = KeyboardLook;
         _settings.LcdLook = LcdLook;
+        _settings.WindowLayout = WindowLayout;
+        _settings.MainPane = MainPane;
         _settings.Language = Language.Code;
         _settings.ScanLength = ScanLength;
         _settings.TrimTitles = TrimTitles;
@@ -587,6 +591,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<Choice> KeyboardLooks { get; } = Choices(Enum.GetValues<KeyboardLook>());
 
     public IReadOnlyList<Choice> LcdLooks { get; } = Choices(Enum.GetValues<LcdLook>());
+
+    public IReadOnlyList<Choice> WindowLayouts { get; } = Choices(Enum.GetValues<WindowLayout>());
 
     public IReadOnlyList<LanguageChoice> LanguageChoices => Languages.All;
 
@@ -949,6 +955,84 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     public partial LcdLook LcdLook { get; set; }
 
+    /// <summary>How the main window is laid out.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsClassic))]
+    public partial WindowLayout WindowLayout { get; set; }
+
+    public bool IsClassic => WindowLayout == WindowLayout.Classic;
+
+    /// <summary>What the classic layout shows above its bottom strip.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsList), nameof(ShowsMonitor), nameof(ShowsKaraoke), nameof(ShowsDocument))]
+    public partial MainPane MainPane { get; set; }
+
+    /// <summary>One for each button that chooses the pane; letting go of one chooses nothing.</summary>
+    public bool ShowsList { get => MainPane == MainPane.List; set => Choose(MainPane.List, value); }
+
+    /// <inheritdoc cref="ShowsList"/>
+    public bool ShowsMonitor { get => MainPane == MainPane.Monitor; set => Choose(MainPane.Monitor, value); }
+
+    /// <inheritdoc cref="ShowsList"/>
+    public bool ShowsKaraoke { get => MainPane == MainPane.Karaoke; set => Choose(MainPane.Karaoke, value); }
+
+    /// <inheritdoc cref="ShowsList"/>
+    public bool ShowsDocument { get => MainPane == MainPane.Document; set => Choose(MainPane.Document, value); }
+
+    private void Choose(MainPane pane, bool chosen)
+    {
+        if (chosen) MainPane = pane;
+    }
+
+    /// <summary>The tempo now, in quarter notes a minute, for the classic layout's readout.</summary>
+    [ObservableProperty]
+    public partial string TempoText { get; set; } = NothingSaid;
+
+    /// <summary>The bar now and how many there are.</summary>
+    [ObservableProperty]
+    public partial string BarText { get; set; } = NothingSaid;
+
+    /// <summary>The beat now and how many the bar has.</summary>
+    [ObservableProperty]
+    public partial string BeatText { get; set; } = NothingSaid;
+
+    /// <summary>What kind of file the song is.</summary>
+    [ObservableProperty]
+    public partial string FormatText { get; set; } = NothingSaid;
+
+    /// <summary>The port map in force, as the status bar says it.</summary>
+    [ObservableProperty]
+    public partial string MapText { get; set; } = NothingSaid;
+
+    /// <summary>The module the song was written for, as the status bar says it.</summary>
+    [ObservableProperty]
+    public partial string TargetText { get; set; } = NothingSaid;
+
+    /// <summary>The module on the end of the outputs, as the status bar says it.</summary>
+    [ObservableProperty]
+    public partial string OutputText { get; set; } = NothingSaid;
+
+    /// <summary>Where the bars of the song playing fall.</summary>
+    private BarMap? _bars;
+
+    private void ShowPlace(bool stopped)
+    {
+        SongPlace? place = stopped ? null : _bars?.PlaceAt(_player.Sequencer.PositionUs);
+        TempoText = place is { } t ? $"{t.Tempo:0}" : NothingSaid;
+        BarText = place is { } b ? $"{b.Bar:000}/{_bars!.Bars:000}" : NothingSaid;
+        BeatText = place is { } n ? $"{n.Beat}/{n.Beats}" : NothingSaid;
+    }
+
+    /// <summary>
+    /// Names the kind of file: the extension of a sequencer's own data, which is made into an
+    /// SMF as it is read, and otherwise the SMF's format.
+    /// </summary>
+    internal static string FormatOf(string path, int format)
+    {
+        string kind = Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
+        return kind is "RCP" or "R36" or "G18" or "G36" or "SNG" ? kind : $"SMF {format}";
+    }
+
     /// <summary>
     /// The language to show the player in, taken up at the next start: the windows are
     /// worded as they are built.
@@ -1041,6 +1125,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         NowPlaying = Strings.Stopped;
         SongInfo = NothingSaid;
+        FormatText = NothingSaid;
         IsPerforming = false;
     }
 
@@ -1832,6 +1917,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         WrdShow? wrd = WrdShow.Load(item.Path, sequence, wrdProblems.Add);
         SongLyrics? lyrics = wrd is { HasScript: true } ? null : SongLyrics.Read(sequence);
 
+        var bars = new BarMap(sequence);
+        string format = FormatOf(item.Path, sequence.Format);
+
         DocumentChoice[] documents =
             [.. Glosa.Core.Text.SongDocuments.Find(item.Path).Select(path => new DocumentChoice(path))];
 
@@ -1850,6 +1938,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Lyrics = lyrics;
             Documents = documents;
             SelectedDocument = documents.FirstOrDefault();
+            _bars = bars;
+            FormatText = format;
             foreach (string problem in wrdProblems) Note(string.Format(Strings.NoteWrdProblem, problem));
             RefreshDevices();
             PortMapViewModel chosen = MapFor(module);
@@ -2060,6 +2150,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string use = _useInForce.Length > 0 ? _useInForce : UseModule;
         string target = _moduleInForce.Length > 0
             ? Bracket(_moduleInForce, _moduleDetected) : NothingSaid;
+        (MapText, TargetText, OutputText) = (map, target, use);
 
         string emulation = DefinitionPath is not null && _moduleInForce.Length > 0
             ? _player.EmulationLabel
@@ -2825,6 +2916,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             WrdRevision = wrd.Screen.Revision;
         }
         if (!stopped && Lyrics is { } lyrics) LyricsSung = lyrics.SungAt(_player.Sequencer.PositionUs);
+        if (IsClassic) ShowPlace(stopped);
 
         // Read off the clock rather than pushed from the sequencer: the state can change
         // without anything here asking for it (a song ends, a protection stop fires), and the

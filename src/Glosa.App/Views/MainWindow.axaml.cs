@@ -1,9 +1,11 @@
-﻿using Avalonia;
+﻿using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Glosa.App.Controls;
 using Glosa.App.Services;
 using Glosa.App.ViewModels;
 
@@ -126,6 +128,53 @@ public partial class MainWindow : Window
 
     private MainViewModel? Model => DataContext as MainViewModel;
 
+    private MainViewModel? _watched;
+
+    /// <summary>The classic layout's panes, each made the first time it is shown.</summary>
+    private readonly Dictionary<MainPane, Control> _centre = [];
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+
+        if (_watched is not null) _watched.PropertyChanged -= OnModelChanged;
+        _watched = Model;
+        if (_watched is not null) _watched.PropertyChanged += OnModelChanged;
+        ShowPane();
+    }
+
+    private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainViewModel.MainPane) or nameof(MainViewModel.WindowLayout)) ShowPane();
+    }
+
+    /// <summary>Puts the pane the classic layout is on in the middle, or the playlists.</summary>
+    /// <remarks>
+    /// Shown and hidden rather than swapped, so each keeps its place. Made late, as the standard
+    /// layout never needs them and the monitor has rows to keep up with the song.
+    /// </remarks>
+    private void ShowPane()
+    {
+        if (Model is not { } model) return;
+
+        MainPane pane = model.IsClassic ? model.MainPane : MainPane.List;
+        MinWidth = model.IsClassic ? 700 : 620;
+        if (!_centre.ContainsKey(pane) && pane != MainPane.List)
+        {
+            Control made = pane switch
+            {
+                MainPane.Monitor => new MonitorView { Margin = new Thickness(0, 4, 0, 0) },
+                MainPane.Karaoke => new WrdView(),
+                _ => new DocumentView { Margin = new Thickness(0, 4, 0, 0) },
+            };
+            _centre[pane] = made;
+            Centre.Children.Add(made);
+        }
+
+        List.IsVisible = pane == MainPane.List;
+        foreach ((MainPane key, Control view) in _centre) view.IsVisible = key == pane;
+    }
+
     /// <summary>Whether the space bar is held, so its key repeat does not toggle again.</summary>
     private bool _spaceHeld;
 
@@ -165,71 +214,6 @@ public partial class MainWindow : Window
         IReadOnlyList<string> folders = await Dialogs.OpenFoldersAsync(this, Strings.PickFolder);
         // Walked in full, archives and subfolders included, as a dropped folder is.
         Model?.AddFiles(Glosa.Core.Playback.SongFiles.Expand(folders));
-    }
-
-    /// <summary>
-    /// Holds a seek back until the thumb is let go.
-    /// </summary>
-    /// <remarks>
-    /// Seeking to every point a drag passes over would push that much of the song down the
-    /// cable, so the drag moves only the reading and the seek happens once, on release.
-    ///
-    /// Told from the pointer rather than from the value, which the display tick writes too.
-    /// Tunnelling, because the slider handles the press itself.
-    /// </remarks>
-    private void OnSeekBarLoaded(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Slider bar) return;
-
-        // Removed first: the handler would otherwise be added again on every reload.
-        bar.RemoveHandler(PointerPressedEvent, OnSeekPressed);
-        bar.RemoveHandler(PointerReleasedEvent, OnSeekReleased);
-        bar.RemoveHandler(PointerCaptureLostEvent, OnSeekCaptureLost);
-        bar.RemoveHandler(KeyDownEvent, OnSeekKeyDown);
-        bar.RemoveHandler(KeyUpEvent, OnSeekKeyUp);
-
-        bar.AddHandler(PointerPressedEvent, OnSeekPressed, RoutingStrategies.Tunnel);
-        bar.AddHandler(PointerReleasedEvent, OnSeekReleased, RoutingStrategies.Tunnel);
-        bar.AddHandler(PointerCaptureLostEvent, OnSeekCaptureLost, RoutingStrategies.Tunnel);
-        bar.AddHandler(KeyDownEvent, OnSeekKeyDown, RoutingStrategies.Tunnel);
-        bar.AddHandler(KeyUpEvent, OnSeekKeyUp, RoutingStrategies.Tunnel);
-    }
-
-    private void OnMasterVolumeDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (Model is { } model) model.MasterVolume = 0;
-    }
-
-    private void OnSeekPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (Model is { } model) model.Scrubbing = true;
-    }
-
-    private void OnSeekReleased(object? sender, PointerReleasedEventArgs e) => TakeSeek();
-
-    /// <summary>The drag ending some other way than by letting go, which counts the same.</summary>
-    private void OnSeekCaptureLost(object? sender, PointerCaptureLostEventArgs e) => TakeSeek();
-
-    /// <summary>
-    /// Moves the seek bar with the arrow keys, which also has to end in a seek.
-    /// </summary>
-    /// <remarks>
-    /// The slider moves its own value on a key; without this the tick would simply put the
-    /// thumb back where playback is, and the key would look broken.
-    /// </remarks>
-    private void OnSeekKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (Model is { } model) model.Scrubbing = true;
-    }
-
-    private void OnSeekKeyUp(object? sender, KeyEventArgs e) => TakeSeek();
-
-    private void TakeSeek()
-    {
-        if (Model is not { Scrubbing: true } model) return;
-
-        model.Scrubbing = false;
-        model.SeekToThumb();
     }
 
     private async void OnOpenPlaylist(object? sender, RoutedEventArgs e)

@@ -34,7 +34,8 @@
     </Window.Resources>
 
     <DockPanel>
-        <Menu DockPanel.Dock="Top">
+        <Panel DockPanel.Dock="Top">
+        <Menu>
             <!--
               What belongs to one playlist lives on that playlist's tab, not here.
               Opening one is not such a thing: it makes a tab rather than acting on one.
@@ -94,12 +95,23 @@
                 <MenuItem Header="{x:Static l:Strings.MenuAbout}" Click="OnOpenAbout" Icon="{StaticResource IconInfo}" />
             </MenuItem>
         </Menu>
+        <!-- The classic layout has no room for it by the transport. -->
+        <v:MasterVolumeView HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
+            <v:MasterVolumeView.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="IsClassic" />
+                    <Binding Path="UsesAudioPlugins" />
+                </MultiBinding>
+            </v:MasterVolumeView.IsVisible>
+        </v:MasterVolumeView>
+        </Panel>
 
         <!--
           The transport on the left, the module display on the right. The display asks for
           its own width, so it goes in the auto column and the transport takes the rest.
         -->
-        <Grid DockPanel.Dock="Top" Margin="6,4,6,6" ColumnDefinitions="*,Auto">
+        <Grid DockPanel.Dock="Top" Margin="6,4,6,6" ColumnDefinitions="*,Auto"
+              IsVisible="{Binding !IsClassic}">
             <!-- No outline: a strip of controls on the window's own ground, not a list. -->
             <Border Grid.Column="0" Classes="card" BorderThickness="0" Padding="10,6" MinHeight="80">
                 <!--
@@ -124,72 +136,15 @@
                                    ToolTip.Tip="{Binding SongInfo}" />
                     </StackPanel>
 
-                    <!--
-                      The audio plugins' master volume, shown while a port map uses one.
-                      Across the slack below as well, so the title's fixed height holds.
-                      Double-click goes back to 0 dB (see the code-behind); the value shows while
-                      it is dragged, a tenth as far with Shift.
-                    -->
-                    <StackPanel Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Orientation="Horizontal"
-                                Margin="12,0,0,0" VerticalAlignment="Top"
-                                IsVisible="{Binding UsesAudioPlugins}">
-                        <ToggleButton Classes="speaker" IsChecked="{Binding MasterMute}"
-                                      ToolTip.Tip="{x:Static l:Strings.TransportMasterMuteTip}"
-                                      AutomationProperties.Name="{x:Static l:Strings.TransportMasterMute}" />
-                        <Slider Width="96" Margin="4,0,0,0"
-                                Minimum="{x:Static vm:Decibels.Floor}"
-                                Maximum="{x:Static vm:Decibels.Ceiling}"
-                                Value="{Binding MasterVolume, Mode=TwoWay}"
-                                DoubleTapped="OnMasterVolumeDoubleTapped"
-                                ToolTip.Tip="{Binding MasterVolumeTip}" c:DragTip.Show="True" c:FineDrag.Enabled="True"
-                                AutomationProperties.Name="{x:Static l:Strings.TransportMasterVolume}" />
-                    </StackPanel>
+                    <!-- Across the slack below as well, so the title's fixed height holds. -->
+                    <v:MasterVolumeView Grid.Row="0" Grid.RowSpan="2" Grid.Column="1"
+                                        Margin="12,0,0,0" VerticalAlignment="Top"
+                                        IsVisible="{Binding UsesAudioPlugins}" />
 
-                    <!--
-                      Stop, play, pause (the song's states), then previous and next (moving
-                      along the list). The seek bar takes whatever width the buttons leave.
-                    -->
+                    <!-- The seek bar takes whatever width the buttons leave. -->
                     <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Margin="0,8,0,0">
-                        <!--
-                          Each button is named by its tooltip: its face is a symbol, which is
-                          what it would be read out as.
-                        -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="3">
-                            <Button Classes="transport" Content="■" Command="{Binding StopCommand}"
-                                    ToolTip.Tip="{x:Static l:Strings.TransportStop}"
-                                    AutomationProperties.Name="{x:Static l:Strings.TransportStop}" />
-                            <!--
-                              At most one of these two is lit: play while a song runs, pause
-                              while it is held, neither when stopped.
-                            -->
-                            <Button Classes="transport play" Classes.playing="{Binding IsPlaying}"
-                                    Content="▶" Command="{Binding PlayCommand}"
-                                    ToolTip.Tip="{x:Static l:Strings.TransportPlay}"
-                                    AutomationProperties.Name="{x:Static l:Strings.TransportPlay}" />
-                            <Button Classes="transport" Classes.paused="{Binding IsPaused}"
-                                    Content="❚❚" Command="{Binding PauseCommand}"
-                                    ToolTip.Tip="{x:Static l:Strings.TransportPause}"
-                                    AutomationProperties.Name="{x:Static l:Strings.TransportPause}" />
-                            <Button Classes="transport" Content="|◀" Command="{Binding PreviousCommand}"
-                                    ToolTip.Tip="{x:Static l:Strings.TransportPrevious}"
-                                    AutomationProperties.Name="{x:Static l:Strings.TransportPrevious}" />
-                            <Button Classes="transport" Content="▶|" Command="{Binding NextCommand}"
-                                    ToolTip.Tip="{x:Static l:Strings.TransportNext}"
-                                    AutomationProperties.Name="{x:Static l:Strings.TransportNext}" />
-                        </StackPanel>
-
-                        <!--
-                          The seek is sent on release (see the code-behind). Disabled while
-                          stopped, since play would start the song over anyway.
-                        -->
-                        <Slider Grid.Column="1" Margin="14,0,0,0"
-                                Minimum="0" Maximum="{Binding SeekMax}"
-                                Value="{Binding PositionMs, Mode=TwoWay}"
-                                IsEnabled="{Binding CanSeek}"
-                                Loaded="OnSeekBarLoaded"
-                                ToolTip.Tip="{x:Static l:Strings.TransportSeek}"
-                                AutomationProperties.Name="{x:Static l:Strings.TransportSeek}" />
-
+                        <v:TransportView />
+                        <v:SeekBarView Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" />
                         <!-- Monospaced so the bar does not shift as the digits change. -->
                         <TextBlock Grid.Column="2" Classes="caption"
                                    Text="{Binding PositionText}"
@@ -215,10 +170,16 @@
             </Border>
         </Grid>
 
-        <!-- The status bar. -->
+        <v:ClassicStrip DockPanel.Dock="Bottom" Margin="6" IsVisible="{Binding IsClassic}" />
+
+        <!-- The status bar. Under the classic layout its readings are in the strip. -->
         <TextBlock DockPanel.Dock="Bottom" Classes="caption" Margin="8,2,8,4"
+                   IsVisible="{Binding !IsClassic}"
                    TextTrimming="CharacterEllipsis" Text="{Binding Status}" />
 
-        <v:PlaylistView Margin="6,0,6,0" />
+        <!-- The classic layout's other panes join the list here as they are first shown (ShowPane). -->
+        <Panel Name="Centre" Margin="6,0,6,0">
+            <v:PlaylistView Name="List" />
+        </Panel>
     </DockPanel>
 </Window>
