@@ -1434,6 +1434,24 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Keyboards.
+        /// </summary>
+        public static string MonitorLookKeyboards {
+            get {
+                return ResourceManager.GetString("MonitorLookKeyboards", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Analog meters.
+        /// </summary>
+        public static string MonitorLookMeters {
+            get {
+                return ResourceManager.GetString("MonitorLookMeters", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Notes.
         /// </summary>
         public static string MonitorNotes {
@@ -1457,6 +1475,15 @@ namespace Glosa.App {
         public static string MonitorPart {
             get {
                 return ResourceManager.GetString("MonitorPart", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shows the parts of this port.
+        /// </summary>
+        public static string MonitorPortTip {
+            get {
+                return ResourceManager.GetString("MonitorPortTip", resourceCulture);
             }
         }
         
@@ -3041,6 +3068,15 @@ namespace Glosa.App {
         public static string SettingsModuleResetTip {
             get {
                 return ResourceManager.GetString("SettingsModuleResetTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Monitor display.
+        /// </summary>
+        public static string SettingsMonitor {
+            get {
+                return ResourceManager.GetString("SettingsMonitor", resourceCulture);
             }
         }
         

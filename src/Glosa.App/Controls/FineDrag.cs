@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 
 namespace Glosa.App.Controls;
@@ -31,7 +32,7 @@ public static class FineDrag
     {
         public bool ByTravel;
         public bool Fine;
-        public double X;
+        public double At;
         public double Value;
     }
 
@@ -72,24 +73,28 @@ public static class FineDrag
         bool fine = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         if (!drag.ByTravel && !fine) return;
         if (slider.FindDescendantOfType<Track>() is not { } track) return;
-        double length = track.Bounds.Width - (track.Thumb?.Bounds.Width ?? 0);
+        // Upright, the value grows upwards.
+        bool upright = slider.Orientation == Orientation.Vertical;
+        double length = upright
+            ? track.Bounds.Height - (track.Thumb?.Bounds.Height ?? 0)
+            : track.Bounds.Width - (track.Thumb?.Bounds.Width ?? 0);
         if (length <= 0) return;
 
-        double x = e.GetPosition(track).X;
+        double at = upright ? -e.GetPosition(track).Y : e.GetPosition(track).X;
         if (!drag.ByTravel || fine != drag.Fine)
         {
             drag.ByTravel = true;
             drag.Fine = fine;
-            drag.X = x;
+            drag.At = at;
             drag.Value = slider.Value;
         }
         double perPixel = (slider.Maximum - slider.Minimum) / length * (fine ? Fine : 1);
-        double value = drag.Value + (x - drag.X) * perPixel;
+        double value = drag.Value + (at - drag.At) * perPixel;
         double clamped = Math.Clamp(value, slider.Minimum, slider.Maximum);
         // Past an end, the travel back starts from it.
         if (clamped != value)
         {
-            drag.X = x;
+            drag.At = at;
             drag.Value = clamped;
         }
         slider.SetCurrentValue(RangeBase.ValueProperty, clamped);

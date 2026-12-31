@@ -41,7 +41,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
 - **LCD panel** — Reproduces the module's LCD (16 characters × 2 lines of text and a 16 × 16 dot picture).
   When no picture is shown, it becomes a level meter. It comes in three colors: **Standard**, **Orange** and **Green** ([The window](#the-window)).
 - **Two window layouts** — **Window layout** in Preferences switches between the usual **Standard** one and **Classic**, with everything in one window ([The window](#the-window)).
-- **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name. The volume of each part can be changed.
+- **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name. The volume of each part can be changed. Analog meters can take the place of the keyboards.
 - **Words and pictures** — Shows the lyrics inside a MIDI file, the words of MIMPI's WRD files and pictures in the MAG format as the song plays (**Window → Words and Pictures...**).
   Put a `.wrd` or `.mag` of the song's name in its folder or archive.
 - **Documents** — Shows the documents that come with a song (`.doc`, `.txt`, `.hed` and others; **Window → Documents...**).
@@ -176,6 +176,8 @@ TMIDI definition files are not included with this software. Use one exported fro
 - **Window → Monitor...** shows the state of each part. **Monitor keyboard** in Preferences chooses the colors of its keyboards.
   - To change a part's volume, move its slider, or click the number and type 0 to 127. The number is then shown in color, and the part keeps its proportion as the song changes its own volume. Double-click the slider, or play another song, to go back to the volume in the song.
   - A part with **Fix** checked stays at its volume instead, whatever the song does.
+  - A song with more than 16 parts has buttons, **A**, **B** and so on, at the top. Each goes to the parts of its port.
+  - Choose **Analog meters** for **Monitor display** in Preferences to have a meter with a needle and an upright volume slider for each part, in place of its keyboard. The needles are worked out from how hard the notes are struck, the volume and so on; they do not measure the sound the module makes.
 - **Window → Words and Pictures...** shows lyrics and pictures along with the song.
   - The words of a `.wrd` of the song's name are shown if there is one. Otherwise the lyrics inside the song (its lyric events) are, colored as they are sung.
   - A `.mag` of the song's name is shown as a picture.
@@ -183,6 +185,8 @@ TMIDI definition files are not included with this software. Use one exported fro
 - **Window → Debug...** records messages, such as files that could not be read.
 
 <img src="images/monitor.png" width="640" alt="The monitor: each part's tone, volume, pan, notes and keyboard, with the chord name at the top">
+
+<img src="images/meters.png" width="640" alt="The monitor with analog meters: sixteen parts in two rows of eight, each with its meter, tone name and upright volume slider">
 
 Choose **Classic** for **Window layout** in Preferences to have these in one window.
 

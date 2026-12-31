@@ -231,6 +231,9 @@ public sealed class AppSettings
     /// </summary>
     public bool CapitalToneFallback { get; set; }
 
+    /// <summary>What the monitor shows of each part.</summary>
+    public MonitorLook MonitorLook { get; set; }
+
     /// <summary>The colours of the keyboards in the monitor.</summary>
     public KeyboardLook KeyboardLook { get; set; }
 

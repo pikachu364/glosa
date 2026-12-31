@@ -497,6 +497,12 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="MonitorKeys" xml:space="preserve">
     <value>鍵盤</value>
   </data>
+  <data name="MonitorLookKeyboards" xml:space="preserve">
+    <value>鍵盤</value>
+  </data>
+  <data name="MonitorLookMeters" xml:space="preserve">
+    <value>アナログメーター</value>
+  </data>
   <data name="MonitorNotes" xml:space="preserve">
     <value>発音</value>
   </data>
@@ -505,6 +511,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="MonitorPart" xml:space="preserve">
     <value>パート</value>
+  </data>
+  <data name="MonitorPortTip" xml:space="preserve">
+    <value>このポートのパートを表示します</value>
   </data>
   <data name="MonitorTone" xml:space="preserve">
     <value>音色</value>
@@ -1033,6 +1042,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="SettingsModuleResetTip" xml:space="preserve">
     <value>TMIDI定義ファイルを使わないとき、出力音源に合わせたリセットを、ポートマップでリセットに印を付けたポートへ送ります。</value>
+  </data>
+  <data name="SettingsMonitor" xml:space="preserve">
+    <value>演奏モニタの表示</value>
   </data>
   <data name="SettingsPriority" xml:space="preserve">
     <value>実行優先順位</value>

@@ -30,6 +30,8 @@ public sealed class EnumLabelConverter : IValueConverter
         [PlaybackPriority.Low] = Strings.PriorityLow,
         [PlaybackPriority.Normal] = Strings.PriorityNormal,
         [PlaybackPriority.High] = Strings.PriorityHigh,
+        [MonitorLook.Keyboards] = Strings.MonitorLookKeyboards,
+        [MonitorLook.Meters] = Strings.MonitorLookMeters,
         [KeyboardLook.Dark] = Strings.KeyboardDark,
         [KeyboardLook.Light] = Strings.KeyboardLight,
         [LcdLook.Standard] = Strings.LcdStandard,

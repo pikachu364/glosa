@@ -183,6 +183,13 @@
                                   SelectedValue="{Binding WindowLayout}" />
                     </StackPanel>
                     <StackPanel Classes="row" Margin="0,6,0,0">
+                        <TextBlock Classes="label" Text="{x:Static l:Strings.SettingsMonitor}" />
+                        <ComboBox Width="140" ItemsSource="{Binding MonitorLooks}"
+                                  AutomationProperties.Name="{x:Static l:Strings.SettingsMonitor}"
+                                  SelectedValueBinding="{ReflectionBinding Value}"
+                                  SelectedValue="{Binding MonitorLook}" />
+                    </StackPanel>
+                    <StackPanel Classes="row" Margin="0,6,0,0">
                         <TextBlock Classes="label" Text="{x:Static l:Strings.SettingsKeyboard}" />
                         <ComboBox Width="140" ItemsSource="{Binding KeyboardLooks}"
                                   AutomationProperties.Name="{x:Static l:Strings.SettingsKeyboard}"
