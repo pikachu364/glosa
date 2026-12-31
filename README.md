@@ -39,7 +39,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
   - With an MU100 or later as the output module, songs for the MU50, MU80 and MU90 are played with MU Basic.
 - **Capital Tone Fallback (CTF)** — On the SC-55mkII and later Sound Canvas models, plays tones the model lacks with a close tone, as the SC-55 does.
 - **LCD panel** — Reproduces the module's LCD (16 characters × 2 lines of text and a 16 × 16 dot picture).
-  When no picture is shown, it becomes a level meter. **LCD panel color** in Preferences chooses its color.
+  When no picture is shown, it becomes a level meter. It comes in three colors: **Standard**, **Orange** and **Green** ([The window](#the-window)).
 - **Two window layouts** — **Window layout** in Preferences switches between the usual **Standard** one and **Classic**, with everything in one window ([The window](#the-window)).
 - **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name. The volume of each part can be changed.
 - **Words and pictures** — Shows the lyrics inside a MIDI file, the words of MIMPI's WRD files and pictures in the MAG format as the song plays (**Window → Words and Pictures...**).
@@ -195,6 +195,16 @@ Choose **Classic** for **Window layout** in Preferences to have these in one win
 <img src="images/classic.png" width="640" alt="The Classic layout with the monitor open: along the bottom are the LCD panel, what is playing with its lamps, the transport buttons and the buttons that choose the pane">
 
 <img src="images/classic-lyrics.png" width="640" alt="The Classic layout with Karaoke open: the line being sung is colored">
+
+**LCD panel color** in **Settings → Preferences...** chooses the color of the LCD panel, at once:
+
+- **Standard**: white on black
+- **Orange**: black on orange
+- **Green**: black on yellow-green
+
+In the Classic layout, what is playing is shown in the same color.
+
+<img src="images/lcd-colors.png" width="640" alt="The bottom of the Classic layout in each color of the LCD panel: from the top, Standard, Orange and Green">
 
 These are not shown:
 
