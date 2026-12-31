@@ -33,12 +33,16 @@ public static class PlaylistFile
 
     /// <summary>
     /// Puts back what a key left without a value took away: the reader makes it null. An
-    /// item with no path is dropped, having nothing to play.
+    /// item with no path is dropped, having nothing to play. NULs, which a damaged file can
+    /// have in a path and no path may, are left out, as they are from the names in an archive.
     /// </summary>
     private static Playlist Tidy(Playlist list)
     {
         list.Name ??= string.Empty;
-        list.Items = [.. (list.Items ?? []).Where(item => item is { Path.Length: > 0 })];
+        list.Items ??= [];
+        foreach (PlaylistItem? item in list.Items)
+            if (item?.Path is { } path) item.Path = path.Replace("\0", "");
+        list.Items = [.. list.Items.Where(item => item is { Path.Length: > 0 })];
         foreach (PlaylistItem item in list.Items)
         {
             item.Title ??= string.Empty;

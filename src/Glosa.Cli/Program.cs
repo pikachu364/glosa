@@ -186,6 +186,10 @@ static int Devices()
     return 0;
 }
 
+// Minutes and seconds, with the hours in front once there are any.
+static string Clock(TimeSpan time)
+    => time.TotalHours < 1 ? $"{time:mm\\:ss}" : $"{(int)time.TotalHours}:{time:mm\\:ss}";
+
 static int Info(string[] args)
 {
     if (args.Length < 2) return Usage();
@@ -196,7 +200,7 @@ static int Info(string[] args)
     Console.WriteLine($"division    : {seq.Division}"
         + ((seq.Division & 0x8000) != 0 ? " (SMPTE)" : " ticks/quarter"));
     Console.WriteLine($"events      : {seq.Events.Length}");
-    Console.WriteLine($"duration    : {seq.Duration:mm\\:ss\\.fff}");
+    Console.WriteLine($"duration    : {Clock(seq.Duration)}{seq.Duration:\\.fff}");
     // The ports actually addressed, not the range: a song can name 0 and 2 and skip 1.
     Console.WriteLine($"ports used  : {string.Join(", ", PortsUsed(seq))}");
     Console.WriteLine($"title       : {seq.Title}");
@@ -275,7 +279,7 @@ static int Play(string[] args)
     }
 
     MidiSequence seq = SmfReader.Read(path, options.InfiniteLoopRepeatCount);
-    Console.WriteLine($"{Path.GetFileName(path)}  {seq.Duration:mm\\:ss}  "
+    Console.WriteLine($"{Path.GetFileName(path)}  {Clock(seq.Duration)}  "
         + $"{seq.Events.Length} events  ports {string.Join(",", PortsUsed(seq))}");
 
     var outputs = new List<IMidiOutput?>();
@@ -393,8 +397,8 @@ static int Play(string[] args)
         if (o.CloseError is { } closing) Console.WriteLine($"close: {closing}");
     }
 
-    Console.WriteLine($"stopped at {reached:mm\\:ss\\.fff} "
-        + $"(wall {wall.Elapsed:mm\\:ss\\.fff})");
+    Console.WriteLine($"stopped at {Clock(reached)}{reached:\\.fff} "
+        + $"(wall {Clock(wall.Elapsed)}{wall.Elapsed:\\.fff})");
     probe.Report();
     return 0;
 }
