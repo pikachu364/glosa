@@ -103,6 +103,9 @@ public static class SongStore
     /// </remarks>
     public static IReadOnlyList<string> FilesBeside(string songPath)
     {
+        // No file has such a name, and the path calls below throw at it.
+        if (songPath.Contains('\0')) return [];
+
         string song = Path.GetFullPath(songPath);
         string folder = Path.GetDirectoryName(song) ?? string.Empty;
         try
@@ -167,13 +170,14 @@ public static class SongStore
 
     /// <summary>
     /// Forward slashes throughout, and nothing that would lead out of the archive: no
-    /// <c>.</c> or <c>..</c>, no leading <c>/</c>, no drive.
+    /// <c>.</c> or <c>..</c>, no leading <c>/</c>, no drive. NULs, which a damaged archive can
+    /// have in its names and no path may, are left out.
     /// </summary>
     /// <remarks>
     /// MS-DOS zippers wrote backslashes, and a path handed in on Windows has them too.
     /// </remarks>
     private static string Normalise(string name)
-        => string.Join('/', name.Replace('\\', '/').Split('/')
+        => string.Join('/', name.Replace("\0", "").Replace('\\', '/').Split('/')
                                 .Where((part, i) => part is not ("" or "." or "..")
                                                     && !(i == 0 && part.EndsWith(':'))));
 

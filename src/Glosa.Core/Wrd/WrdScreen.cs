@@ -338,6 +338,15 @@ public sealed class WrdScreen
 
     private void Line(int x1, int y1, int x2, int y2, int colour)
     {
+        // Level ones at once: a filled box is hundreds of them, much of it perhaps off the screen.
+        if (y1 == y2)
+        {
+            int left = Math.Max(0, Math.Min(x1, x2)), right = Math.Min(Width - 1, Math.Max(x1, x2));
+            if (y1 is >= 0 and < Height && left <= right)
+                _pages[_active].AsSpan(y1 * Width + left, right - left + 1).Fill((byte)(colour & 0x0F));
+            return;
+        }
+
         int steps = Math.Max(Math.Abs(x2 - x1), Math.Abs(y2 - y1));
         for (int i = 0; i <= steps; i++)
         {

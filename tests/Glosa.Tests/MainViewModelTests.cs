@@ -104,6 +104,35 @@ public class MainViewModelTests : ConfigFolder
         });
     }
 
+    /// <summary>On Linux <c>//</c> before a path leads to the same file, so what is read would show.</summary>
+    [Theory]
+    [InlineData("", "(SC-88PRO)")]
+    [InlineData("/", "(THRU)")]
+    public void TheDocumentOfASongOnAShareIsNotReadUnasked(string before, string shown)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+
+        string song = before + Songs(1)[0];
+        File.WriteAllText(Path.ChangeExtension(song, ".txt"), "for SC-88Pro");
+        string list = Path.Combine(Folder, "list.yaml");
+        PlaylistFile.Save(new Playlist { Name = "list", Items = [new PlaylistItem { Path = song, DurationMs = 1000 }] }, list);
+
+        WithPlayer(model =>
+        {
+            foreach (DetectionSourceViewModel source in model.DetectionSources) source.Enabled = true;
+            model.LoadPlaylist(list);
+            PlaylistItemViewModel row = model.SelectedPlaylist!.Items.Single();
+
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (!row.Detected && wait.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(5);
+            }
+            Assert.Equal(shown, row.ModuleText);
+        });
+    }
+
     [Fact]
     public void TheWordsForTheEndOfTheSongAreShownOnceItHasEnded()
     {

@@ -83,8 +83,12 @@ public static class SongFiles
         }
     }
 
-    /// <summary>A path that starts with two separators: a share, or a device on Windows.</summary>
-    private static bool IsShare(string path) => path is ['\\' or '/', '\\' or '/', ..];
+    /// <summary>
+    /// A path that starts with two separators: a share, or a device on Windows. So does one
+    /// that starts with <c>\??\</c>, which Windows takes as it does <c>\\?\</c>.
+    /// </summary>
+    public static bool IsShare(string path)
+        => path is ['\\' or '/', '\\' or '/', ..] or ['\\' or '/', '?', '?', '\\' or '/', ..];
 
     private static IEnumerable<string> InFolder(string folder)
     {
@@ -148,8 +152,17 @@ public static class SongFiles
     }
 
     /// <summary>The machine a share path names, or null for a path on this machine.</summary>
+    /// <remarks>
+    /// Written as a device (<c>\\?\UNC\server\share</c>) it comes after the <c>UNC</c>.
+    /// </remarks>
     private static string? ServerOf(string path)
-        => IsShare(path) ? path[2..].Split('\\', '/')[0] : null;
+    {
+        if (!IsShare(path)) return null;
+
+        string[] parts = path[2..].Split('\\', '/');
+        return parts is ["?" or ".", var kind, var server, ..]
+               && kind.Equals("UNC", StringComparison.OrdinalIgnoreCase) ? server : parts[0];
+    }
 
     private static string[] InArchive(string archive)
     {

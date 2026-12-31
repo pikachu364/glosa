@@ -54,6 +54,19 @@ public sealed class SongDocumentsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ALongDocumentIsNotCutInsideACharacter(int before)
+    {
+        string text = new string('a', before) + new string('\u3042', 400_000);
+
+        string read = SongDocuments.Read(Put("a.txt", System.Text.Encoding.UTF8.GetBytes(text)));
+
+        Assert.Equal(text[..((1024 * 1024 - before) / 3 + before)], read);
+    }
+
+    [Theory]
     [InlineData(new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0 })]
     [InlineData(new byte[] { 0x50, 0x4B, 3, 4, 0, 0, 0x61 })]
     public void RefusesAWordProcessorsFile(byte[] data)

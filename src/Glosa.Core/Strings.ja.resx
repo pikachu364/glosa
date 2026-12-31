@@ -102,6 +102,9 @@
   <data name="SequencerNoNotes" xml:space="preserve">
     <value>曲の中に演奏するものがありません</value>
   </data>
+  <data name="SequencerTooLarge" xml:space="preserve">
+    <value>曲のシステムエクスクルーシブが大きすぎます</value>
+  </data>
   <data name="SequencerVersion" xml:space="preserve">
     <value>この版の形式には対応していません</value>
   </data>

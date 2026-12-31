@@ -301,6 +301,15 @@ namespace Glosa.Core {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The system exclusive messages of the song are too large.
+        /// </summary>
+        internal static string SequencerTooLarge {
+            get {
+                return ResourceManager.GetString("SequencerTooLarge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to This version of the format is not supported.
         /// </summary>
         internal static string SequencerVersion {

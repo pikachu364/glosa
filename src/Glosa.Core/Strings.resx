@@ -105,6 +105,9 @@
   <data name="SequencerNoNotes" xml:space="preserve">
     <value>The song has nothing to play</value>
   </data>
+  <data name="SequencerTooLarge" xml:space="preserve">
+    <value>The system exclusive messages of the song are too large</value>
+  </data>
   <data name="SequencerVersion" xml:space="preserve">
     <value>This version of the format is not supported</value>
   </data>

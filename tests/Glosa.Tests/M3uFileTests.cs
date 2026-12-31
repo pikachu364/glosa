@@ -104,6 +104,18 @@ public class M3uFileTests : IDisposable
                      SongFiles.OnReach(songs, @"\\NAS\music\list.m3u"));
     }
 
+    [Theory]
+    [InlineData(@"\\?\UNC\other\music\a.mid")]
+    [InlineData(@"\??\UNC\other\music\a.mid")]
+    [InlineData("/??/UNC/other/music/a.mid")]
+    public void AShareWrittenAsADeviceIsAShare(string song)
+    {
+        Assert.Empty(SongFiles.OnReach([song], At("list.m3u")));
+        Assert.Empty(SongFiles.OnReach([song], @"\\?\C:\music\list.m3u"));
+        Assert.Equal([song], SongFiles.OnReach([song], @"\\other\music\list.m3u"));
+        Assert.False(SongFiles.IsLocalFile(song));
+    }
+
     [Fact]
     public void AListInAFolderIsLeftAlone()
     {

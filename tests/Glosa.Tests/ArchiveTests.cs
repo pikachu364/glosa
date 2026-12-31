@@ -274,6 +274,18 @@ public class SongStoreTests : IDisposable
     }
 
     [Fact]
+    public void ANulInANameIsLeftOut()
+    {
+        string archive = Zip("album.zip", ("SO\0NG.MID", Song("a")), ("SONG.TXT", "doc"u8.ToArray()));
+
+        Assert.Equal(["SONG.MID", "SONG.TXT"], SongStore.List(archive));
+        string song = Path.Combine(archive, "SONG.MID");
+        Assert.Equal("a", SmfReader.Read(song).Title);
+        Assert.Equal(2, SongStore.FilesBeside(song).Count);
+        Assert.Empty(SongStore.FilesBeside(Path.Combine(archive, "SO\0NG.MID")));
+    }
+
+    [Fact]
     public void NamesInsideMatchWhateverTheCase()
     {
         string archive = Zip("album.zip", ("SONG.MID", Song("a")), ("SONG.TXT", "doc"u8.ToArray()));
