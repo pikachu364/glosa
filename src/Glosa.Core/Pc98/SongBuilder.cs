@@ -25,6 +25,12 @@ internal sealed class SongBuilder(int ticksPerQuarter, int tempo, int maxTempo)
     /// <summary>What one more event costs is taken from this, so runaway loops stop.</summary>
     private int _steps = 2_000_000;
 
+    /// <summary>
+    /// What the system exclusive messages may come to, in bytes. A song calls for one by
+    /// number, so a small file can ask for a long one thousands of times over.
+    /// </summary>
+    private int _exclusiveBytes = 16 * 1024 * 1024;
+
     public void Step()
     {
         if (--_steps < 0) throw new InvalidDataException(Strings.RcpLoopTooLarge);
@@ -103,6 +109,10 @@ internal sealed class SongBuilder(int ticksPerQuarter, int tempo, int maxTempo)
 
         public void SysEx(ReadOnlySpan<byte> body)
         {
+            if (muted) return;
+            if ((song._exclusiveBytes -= body.Length) < 0)
+                throw new InvalidDataException(Strings.SequencerTooLarge);
+
             using var bytes = new MemoryStream();
             bytes.WriteByte(0xF0);
             WriteLength(bytes, body.Length + 1);

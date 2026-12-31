@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Glosa.Core.Archives;
 using Glosa.Core.Smf;
@@ -48,7 +49,11 @@ public sealed class WrdShow
     public bool HasScript { get; private init; }
 
     /// <summary>Brings the screen to how it is at a time in the song.</summary>
-    public void MoveTo(long timeUs)
+    /// <param name="budget">
+    /// How long it may draw for; without one, for as long as it takes. What is left is drawn by
+    /// the next call, or by <see cref="CatchUp"/>.
+    /// </param>
+    public void MoveTo(long timeUs, TimeSpan? budget = null)
     {
         if (timeUs < _timeUs)
         {
@@ -56,8 +61,16 @@ public sealed class WrdShow
             _next = 0;
         }
         _timeUs = timeUs;
-        while (_next < _changes.Length && _changes[_next].TimeUs <= timeUs) _changes[_next++].Change(Screen);
+        long started = Stopwatch.GetTimestamp();
+        while (_next < _changes.Length && _changes[_next].TimeUs <= timeUs)
+        {
+            _changes[_next++].Change(Screen);
+            if (budget is { } most && Stopwatch.GetElapsedTime(started) >= most) return;
+        }
     }
+
+    /// <summary>Goes on with what the last <see cref="MoveTo"/> had no time left for.</summary>
+    public void CatchUp(TimeSpan budget) => MoveTo(_timeUs, budget);
 
     /// <summary>
     /// Finds what goes with a song: the <c>.wrd</c> and the <c>.mag</c> of its name beside it,

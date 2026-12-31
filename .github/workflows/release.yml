@@ -12,7 +12,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -51,6 +51,8 @@ jobs:
   windows:
     needs: [version, test]
     runs-on: windows-latest
+    permissions:
+      contents: write   # to attach the files to the release
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
@@ -72,6 +74,8 @@ jobs:
   macos:
     needs: [version, test]
     runs-on: macos-latest
+    permissions:
+      contents: write   # to attach the files to the release
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
@@ -94,6 +98,8 @@ jobs:
   linux:
     needs: [version, test]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # to attach the files to the release
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}

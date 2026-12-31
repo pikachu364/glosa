@@ -295,7 +295,10 @@ public class PlaylistItemViewModelTests
     [Theory]
     [InlineData(0, "--:--")]
     [InlineData(83_000, "01:23")]
-    public void TheLengthIsMinutesAndSeconds(long ms, string shown)
+    [InlineData(3_599_999, "59:59")]
+    [InlineData(3_900_000, "1:05:00")]
+    [InlineData(90_061_000, "25:01:01")]
+    public void TheLengthIsMinutesAndSecondsAfterAnyHours(long ms, string shown)
     {
         PlaylistItemViewModel row = Row();
         row.Item.DurationMs = ms;

@@ -58,7 +58,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // the UI thread gets to it, the next song's may be in its place.
         _player.Sequencer.Finished += () =>
         {
-            if (_wrd is { } ended) Dispatcher.UIThread.Post(() => ended.MoveTo(long.MaxValue));
+            if (_wrd is { } ended) Dispatcher.UIThread.Post(() => ended.MoveTo(long.MaxValue, WrdBudget));
         };
         _player.OutputSilenced += name =>
             Dispatcher.UIThread.Post(() => Note(string.Format(Strings.NoteOutputSilenced, name)));
@@ -855,8 +855,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private void ShowPosition()
-        => PositionText = $"{TimeSpan.FromMilliseconds(PositionMs):mm\\:ss}"
-                        + $" / {TimeSpan.FromMilliseconds(DurationMs):mm\\:ss}";
+        => PositionText = $"{Clock(PositionMs)} / {Clock(DurationMs)}";
+
+    /// <summary>A time as minutes and seconds, with the hours in front once there are any.</summary>
+    internal static string Clock(double ms)
+    {
+        TimeSpan time = TimeSpan.FromMilliseconds(ms);
+        return time.TotalHours < 1 ? $"{time:mm\\:ss}" : $"{(int)time.TotalHours}:{time:mm\\:ss}";
+    }
 
     /// <summary>The transport's state, for the buttons that are coloured by it.</summary>
     /// <remarks>
@@ -1932,7 +1938,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     ///
     /// The song's data is looked at only by define.yaml's detection, while the settings say
     /// so. The list's column is worked out without it and takes
-    /// <see cref="PlaylistItem.ModuleFromData"/> instead.
+    /// <see cref="PlaylistItem.ModuleFromData"/> instead. A detector handed no song is working
+    /// for the list, and does not read the document of a song on a share.
     /// </remarks>
     private Func<string, string, MidiSequence?, ModuleDetection>? Detector()
     {
@@ -1943,13 +1950,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             bool readDocument = how.Reads(DetectionSource.Document);
             bool useData = _detectFromData;
             return (path, title, sequence) => ModuleDetector.Detect(
-                define, path, title, readDocument ? ReadDocument(path) : string.Empty,
+                define, path, title, readDocument ? ReadDocument(path, playing: sequence is not null) : string.Empty,
                 fallback: Thru, sequence: useData ? sequence : null, how: how);
         }
 
         if (_player.Definition is not { } definition) return null;
-        return (path, title, _)
-            => ModuleDetector.Detect(definition, path, title, ReadDocument(path), fallback: Thru);
+        return (path, title, sequence) => ModuleDetector.Detect(
+            definition, path, title, ReadDocument(path, playing: sequence is not null), fallback: Thru);
     }
 
     /// <summary>
@@ -2054,8 +2061,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// The attached document: the text file that sits beside the song, if there is one
     /// — inside the same archive, for a song that is in one.
     /// </summary>
-    private static string ReadDocument(string songPath)
+    /// <remarks>
+    /// Beside a song on a share it is read only once the song is played: looking for it
+    /// connects to the machine the path names, which a list from anyone may have chosen.
+    /// </remarks>
+    private static string ReadDocument(string songPath, bool playing)
     {
+        if (!playing && SongFiles.IsShare(songPath)) return string.Empty;
+
         try
         {
             string path = Path.ChangeExtension(songPath, ".txt");
@@ -2964,6 +2977,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return null;
     }
 
+    /// <summary>How long one tick may draw a WRD for, so a heavy one cannot hold up the window.</summary>
+    private static readonly TimeSpan WrdBudget = TimeSpan.FromMilliseconds(20);
+
     private void OnTick()
     {
         int elapsed = (int)_sinceLastTick.ElapsedMilliseconds;
@@ -2983,7 +2999,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (_wrd is { } wrd)
         {
             // Stopped, it stays as it was, or as the song left it at its end.
-            if (!stopped) wrd.MoveTo(_player.Sequencer.PositionUs);
+            if (stopped) wrd.CatchUp(WrdBudget);
+            else wrd.MoveTo(_player.Sequencer.PositionUs, WrdBudget);
             WrdRevision = wrd.Screen.Revision;
         }
         if (!stopped && Lyrics is { } lyrics) LyricsSung = lyrics.SungAt(_player.Sequencer.PositionUs);
@@ -3142,7 +3159,7 @@ public sealed partial class PlaylistItemViewModel(PlaylistItem item, Func<Playli
     public string Path => Item.Path;
 
     public string Length => Item.DurationMs > 0
-        ? TimeSpan.FromMilliseconds(Item.DurationMs).ToString(@"mm\:ss")
+        ? MainViewModel.Clock(Item.DurationMs)
         : "--:--";
 
     /// <summary>The song's own module, or empty when it is left to the detector.</summary>

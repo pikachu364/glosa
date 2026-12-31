@@ -204,6 +204,19 @@ public sealed class Pc98SongTests
         Assert.Throws<InvalidDataException>(() => SmfReader.Read(song));
     }
 
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(1000, false)]
+    public void ALongSswMessageCalledForTooOftenIsRefused(int times, bool read)
+    {
+        // The song's one message, made 60,000 bytes long.
+        byte[] calls = [.. Enumerable.Repeat<byte[]>([1, 0, 0xF0, 0, 0, 0, 0, 0], times).SelectMany(b => b)];
+        byte[] song = [.. Ssw("Ver5.20", calls)[..^14], 60_000 & 0xFF, 60_000 >> 8, .. new byte[60_000]];
+
+        if (read) Assert.Equal(times, Messages(song).Count);
+        else Assert.Throws<InvalidDataException>(() => SmfReader.Read(song));
+    }
+
     // ---- all of them
 
     [Fact]
@@ -323,7 +336,7 @@ public sealed class Pc98SongTests
         for (int i = 0; i < 49; i++)
         {
             byte[] events = i == 1 ? track : [];
-            song.AddRange([(byte)events.Length, 0, 0, 0, .. events]);
+            song.AddRange([(byte)events.Length, (byte)(events.Length >> 8), 0, 0, .. events]);
         }
         byte[] message = [0xF0, 0x41, 0x10, 0x42, 0x12, 0xFE, 0x40, 0x00, 0x7F, 0x00, 0xFF, 0xF7];
         song.AddRange([1, 0, (byte)message.Length, 0, .. message]);

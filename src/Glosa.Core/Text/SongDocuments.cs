@@ -53,7 +53,7 @@ public static class SongDocuments
     public static string Read(string path)
     {
         ReadOnlySpan<byte> bytes = SongStore.ReadAllBytes(path);
-        if (bytes.Length > MaxLength) bytes = bytes[..MaxLength];
+        if (bytes.Length > MaxLength) bytes = Cut(bytes);
 
         // Said by its first bytes, which hold whatever the rest is made of.
         if (bytes.StartsWith(WordSignature)) throw new InvalidDataException(Strings.DocumentNotText);
@@ -66,6 +66,15 @@ public static class SongDocuments
         if (text.Contains('\0')) throw new InvalidDataException(Strings.DocumentNotText);
 
         return WithoutControls(text);
+    }
+
+    /// <summary>The first <see cref="MaxLength"/> bytes, less a UTF-8 character the end falls inside.</summary>
+    /// <remarks>Half a character there would have the whole text taken for Shift-JIS.</remarks>
+    private static ReadOnlySpan<byte> Cut(ReadOnlySpan<byte> bytes)
+    {
+        int end = MaxLength;
+        while (end > MaxLength - 3 && (bytes[end] & 0xC0) == 0x80) end--;
+        return DocumentText.IsUtf8(bytes[..end]) ? bytes[..end] : bytes[..MaxLength];
     }
 
     /// <summary>Takes out escape sequences (<c>ESC [ ... letter</c>) and stray control characters.</summary>

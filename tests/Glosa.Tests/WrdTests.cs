@@ -287,6 +287,40 @@ public class WrdShowTests
         Assert.Equal("one", Row(show, 1));
     }
 
+    [Theory]
+    [InlineData(-5, 3, 700, 6)]
+    [InlineData(700, 3, -5, 6)]
+    [InlineData(10, -9, 20, 900)]
+    [InlineData(10, 5, 10, 5)]
+    [InlineData(700, 0, 900, 9)]
+    [InlineData(-9, -9, -1, 9)]
+    public void AFilledBoxIsKeptToTheScreen(int x1, int y1, int x2, int y2)
+    {
+        var screen = new WrdScreen();
+        screen.DrawLine(x1, y1, x2, y2, colour: 1, shape: 2, fill: 3);
+
+        for (int y = 0; y < WrdScreen.Height; y++)
+            for (int x = 0; x < WrdScreen.Width; x++)
+            {
+                bool inside = x >= Math.Min(x1, x2) && x <= Math.Max(x1, x2) && y >= y1 && y <= y2;
+                bool edge = x == x1 || x == x2 || y == y1 || y == y2;
+                Assert.Equal(!inside ? 0 : edge ? 1 : 3, screen.Pixels[y * WrdScreen.Width + x]);
+            }
+    }
+
+    [Fact]
+    public void WhatThereIsNoTimeToDrawIsDrawnLater()
+    {
+        WrdShow show = Show("@WAIT(2);\n@GLINE(0,0,0,0,1);\n@GLINE(1,0,1,0,2);\n@GLINE(2,0,2,0,3);");
+
+        show.MoveTo(long.MaxValue, TimeSpan.Zero);
+        Assert.Equal([1, 0, 0], show.Screen.Pixels[..3].ToArray());
+        show.CatchUp(TimeSpan.Zero);
+        Assert.Equal([1, 2, 0], show.Screen.Pixels[..3].ToArray());
+        show.CatchUp(TimeSpan.Zero);
+        Assert.Equal([1, 2, 3], show.Screen.Pixels[..3].ToArray());
+    }
+
     [Fact]
     public void AFileThatCountsAbsurdlyFarIsHarmless()
     {
