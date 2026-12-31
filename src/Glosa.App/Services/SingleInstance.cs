@@ -27,6 +27,9 @@ internal sealed partial class SingleInstance : IDisposable
     /// <summary>How long a later start keeps trying to reach the first before starting anyway.</summary>
     private static readonly TimeSpan HandOverTimeout = TimeSpan.FromSeconds(10);
 
+    /// <summary>More arguments than any command line holds; a request with more is damaged.</summary>
+    private const int MaxArguments = 1_000_000;
+
     private readonly Mutex _mutex;
     private readonly string _pipeName;
     private readonly CancellationTokenSource _stop = new();
@@ -58,7 +61,7 @@ internal sealed partial class SingleInstance : IDisposable
     /// </remarks>
     public static SingleInstance? Claim(string configDirectory, string[] args, out bool handedOver)
     {
-        string name = "glosa-" + NameFor(configDirectory);
+        string name = PipeNameFor(configDirectory);
         Mutex mutex = CreateMutex(name);
         DateTime deadline = DateTime.UtcNow + HandOverTimeout;
 
@@ -114,6 +117,9 @@ internal sealed partial class SingleInstance : IDisposable
         catch (ApplicationException) { }   // not held on this thread: the system will let go
         _mutex.Dispose();
     }
+
+    /// <summary>The name of the pipe, and of the mutex, for a settings folder.</summary>
+    internal static string PipeNameFor(string configDirectory) => "glosa-" + NameFor(configDirectory);
 
     /// <summary>
     /// A short name for the user and the settings folder: a pipe on Unix is a socket file,
@@ -182,7 +188,9 @@ internal sealed partial class SingleInstance : IDisposable
                 using (var reader = new BinaryReader(pipe, Encoding.UTF8, leaveOpen: true))
                 {
                     string folder = reader.ReadString();
-                    var args = new string[reader.ReadInt32()];
+                    int count = reader.ReadInt32();
+                    if (count is < 0 or > MaxArguments) throw new InvalidDataException();
+                    var args = new string[count];
                     for (int i = 0; i < args.Length; i++) args[i] = reader.ReadString();
                     request = new Request(folder, args);
                 }
@@ -199,7 +207,8 @@ internal sealed partial class SingleInstance : IDisposable
             catch (OperationCanceledException) { return; }
             // A start that gave up halfway, or sent something unreadable: wait for the next.
             // A pipe that could not be made at all is tried again after a pause, not in a spin.
-            catch (Exception ex) when (ex is IOException or EndOfStreamException)
+            catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException
+                                          or UnauthorizedAccessException)
             {
                 try { await Task.Delay(200, _stop.Token); }
                 catch (OperationCanceledException) { return; }
