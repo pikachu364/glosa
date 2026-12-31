@@ -14,10 +14,13 @@ public sealed class SingleInstanceTests : IDisposable
     /// A folder of "a" and then a count of arguments no request has, a string of no length
     /// there is, and a request that breaks off.
     /// </summary>
+    /// <remarks>
+    /// None goes on past where it is refused: on Windows, writing to a pipe closed at the other end throws.
+    /// </remarks>
     [Theory]
     [InlineData(new byte[] { 1, 0x61, 0xFF, 0xFF, 0xFF, 0xFF })]
     [InlineData(new byte[] { 1, 0x61, 0xFF, 0xFF, 0xFF, 0x7F })]
-    [InlineData(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF })]
+    [InlineData(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF })]
     [InlineData(new byte[] { 1 })]
     public void ADamagedRequestDoesNotStopTheNext(byte[] damaged)
     {
