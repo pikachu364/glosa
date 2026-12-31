@@ -162,15 +162,41 @@ public sealed class DisplayPart
             for (int note = 0; note < Notes.Length; note++)
                 if (Notes[note] != 0 && NoteVelocity[note] > loudest) loudest = NoteVelocity[note];
 
-            if (loudest == 0) return 0;
-
-            long volume = Volume > 0 ? Volume : DefaultVolume;
-            long expression = Expression > 0 ? Expression : DefaultExpression;
-
-            long amplitude = loudest * loudest * volume * volume * expression * expression;
-            return (int)((amplitude + FullScale - 1) / FullScale);
+            return LevelAt((int)loudest);
         }
     }
+
+    /// <summary><see cref="Level"/>, were <paramref name="velocity"/> the loudest note held.</summary>
+    internal int LevelAt(int velocity)
+    {
+        if (velocity == 0) return 0;
+
+        long volume = LevelVolume;
+        long expression = Expression > 0 ? Expression : DefaultExpression;
+
+        long amplitude = (long)velocity * velocity * volume * volume * expression * expression;
+        return (int)((amplitude + FullScale - 1) / FullScale);
+    }
+
+    /// <summary>The volume <see cref="Level"/> is worked out at.</summary>
+    public int LevelVolume => Volume > 0 ? Volume : DefaultVolume;
+
+    private int _struck;
+
+    /// <summary>Notes that a note was struck at <paramref name="level"/>.</summary>
+    internal void Strike(int level)
+    {
+        if (level > Volatile.Read(ref _struck)) Volatile.Write(ref _struck, level);
+    }
+
+    /// <summary>
+    /// The level of the loudest note struck since this was last asked, or zero.
+    /// </summary>
+    /// <remarks>
+    /// For a meter: a drum can be struck and let go between two looks at <see cref="Level"/>.
+    /// Asked on the UI thread while the player's strikes, so a strike may at worst be missed.
+    /// </remarks>
+    public int TakeStruck() => Interlocked.Exchange(ref _struck, 0);
 
     /// <summary>
     /// The high-water mark of <see cref="Level"/>, falling back towards it over time.
@@ -204,6 +230,7 @@ public sealed class DisplayPart
         PitchBend = 0x2000;
         NotesPlayed = Sounding = 0;
         Peak = PeakHoldMs = 0;
+        _struck = 0;
         Array.Clear(Notes);
         Array.Clear(NoteVelocity);
     }
@@ -440,9 +467,10 @@ public sealed class PanelState
     /// module's own meter would show it. Squared like the rest of the chain, for the same
     /// reason: the knob is a volume control, and those are defined in decibels.
     /// </remarks>
-    public int LevelOf(DisplayPart part)
+    public int LevelOf(DisplayPart part) => UnderMaster(part.Level);
+
+    private int UnderMaster(int level)
     {
-        int level = part.Level;
         if (level <= 0 || MasterVolume >= FullVolume) return level;
         if (MasterVolume <= 0) return 0;
 
@@ -774,6 +802,7 @@ public sealed class PanelState
                 part.NoteVelocity[note] = data2;
                 if (!part.Rhythm) MelodicNotes[note]++;
                 part.NotesPlayed++;
+                part.Strike(UnderMaster(part.LevelAt(data2)));
                 part.Sounding++;
                 break;
 

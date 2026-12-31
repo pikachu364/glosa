@@ -500,6 +500,12 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="MonitorKeys" xml:space="preserve">
     <value>Keys</value>
   </data>
+  <data name="MonitorLookKeyboards" xml:space="preserve">
+    <value>Keyboards</value>
+  </data>
+  <data name="MonitorLookMeters" xml:space="preserve">
+    <value>Analog meters</value>
+  </data>
   <data name="MonitorNotes" xml:space="preserve">
     <value>Notes</value>
   </data>
@@ -508,6 +514,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="MonitorPart" xml:space="preserve">
     <value>Part</value>
+  </data>
+  <data name="MonitorPortTip" xml:space="preserve">
+    <value>Shows the parts of this port</value>
   </data>
   <data name="MonitorTone" xml:space="preserve">
     <value>Tone</value>
@@ -1036,6 +1045,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="SettingsModuleResetTip" xml:space="preserve">
     <value>Without a TMIDI definition file, sends the reset that suits the output module to the port map's ports marked Reset.</value>
+  </data>
+  <data name="SettingsMonitor" xml:space="preserve">
+    <value>Monitor display</value>
   </data>
   <data name="SettingsPriority" xml:space="preserve">
     <value>Process priority</value>

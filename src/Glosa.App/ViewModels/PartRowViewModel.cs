@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Glosa.App.Controls;
 using Glosa.Core.Emulation;
 
 namespace Glosa.App.ViewModels;
@@ -30,7 +31,9 @@ public sealed partial class PartRowViewModel : ViewModelBase
 
     public int Channel { get; }
 
-    public string Label => $"{(char)('A' + Port)}{Channel + 1:00}";
+    public string Label => $"{PortLetter(Port)}{Channel + 1:00}";
+
+    public static string PortLetter(int port) => ((char)('A' + port)).ToString();
 
     public byte[] Notes => _part.Notes;
 
@@ -90,6 +93,24 @@ public sealed partial class PartRowViewModel : ViewModelBase
         if (Whole(Volume) != volume) Volume = volume;
         VolumeFixed = _panel.Source(Port, Channel) is var (at, on) && _volumes.IsFixed(at, on);
         _refreshing = false;
+    }
+
+    private readonly NeedleMotion _motion = new();
+
+    /// <summary>Where the part's meter points, 0 to 127.</summary>
+    [ObservableProperty]
+    public partial double Needle { get; set; }
+
+    /// <summary>Moves <see cref="Needle"/> on by <paramref name="elapsedMs"/> milliseconds.</summary>
+    /// <remarks>
+    /// The panel's levels are at the song's volume. The meter is beside the slider, so it goes
+    /// by the volume the part is really at.
+    /// </remarks>
+    public void MoveNeedle(int elapsedMs)
+    {
+        double volume = Whole(VolumeHeld ? Volume : _part.VolumeInForce) / (double)_part.LevelVolume;
+        double At(int level) => Math.Min(127, level * volume * volume);
+        Needle = _motion.Move(At(_part.TakeStruck()), At(_panel.LevelOf(_part)), elapsedMs);
     }
 
     private static int Whole(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);

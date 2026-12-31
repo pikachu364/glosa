@@ -157,6 +157,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SendModuleReset = saved.SendModuleReset;
         SwitchToneMap = saved.SwitchToneMap;
         UseMediaKeys = saved.UseMediaKeys;
+        MonitorLook = saved.MonitorLook;
         KeyboardLook = saved.KeyboardLook;
         LcdLook = saved.LcdLook;
         WindowLayout = saved.WindowLayout;
@@ -265,6 +266,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.SwitchToneMap = SwitchToneMap;
         _settings.DetectFromData = DetectionSources.Any(s => s.Source is null && s.Enabled);
         _settings.UseMediaKeys = UseMediaKeys;
+        _settings.MonitorLook = MonitorLook;
         _settings.KeyboardLook = KeyboardLook;
         _settings.LcdLook = LcdLook;
         _settings.WindowLayout = WindowLayout;
@@ -464,6 +466,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>The performance monitor's rows, one per part on every port a song reaches.</summary>
     public ObservableCollection<PartRowViewModel> Parts { get; } = [];
 
+    /// <summary>The ports <see cref="Parts"/> has parts on, by letter; empty when there is only one.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> Ports { get; set; } = [];
+
     /// <summary>
     /// How many parts there are, which is also how many meters the panel draws.
     /// </summary>
@@ -587,6 +593,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<Choice> Priorities { get; } = Choices(Enum.GetValues<PlaybackPriority>());
 
     public IReadOnlyList<Choice> MatchPositions { get; } = Choices(Enum.GetValues<MatchPosition>());
+
+    public IReadOnlyList<Choice> MonitorLooks { get; } = Choices(Enum.GetValues<MonitorLook>());
 
     public IReadOnlyList<Choice> KeyboardLooks { get; } = Choices(Enum.GetValues<KeyboardLook>());
 
@@ -947,6 +955,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Whether the platform's media keys drive the player (<c>Views.MediaKeys</c>).</summary>
     [ObservableProperty]
     public partial bool UseMediaKeys { get; set; } = true;
+
+    /// <summary>What the monitor shows of each part. Taken up at once.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsMeters))]
+    public partial MonitorLook MonitorLook { get; set; }
+
+    public bool ShowsMeters => MonitorLook == MonitorLook.Meters;
 
     /// <summary>The colours of the keyboards in the monitor. Taken up at once.</summary>
     [ObservableProperty]
@@ -2981,6 +2996,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IsPlaying = state == PlaybackState.Playing;
         IsPaused = state == PlaybackState.Paused;
 
+        // At the full rate, unlike the rest of the monitor: a needle is all movement.
+        foreach (PartRowViewModel row in Parts) row.MoveNeedle(elapsed);
+
         // The monitor carries far more rows than the display, and a meter does not need
         // every frame, so it runs at a third of the rate.
         if (++_tick % 3 != 0) return;
@@ -3015,6 +3033,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (Parts.Count == ports * 16) return;
 
         Parts.Clear();
+        Ports = ports > 1 ? [.. Enumerable.Range(0, ports).Select(PartRowViewModel.PortLetter)] : [];
         for (int port = 0; port < ports; port++)
             for (int channel = 0; channel < 16; channel++)
                 Parts.Add(new PartRowViewModel(port, channel, Panel, _player.Volumes, _player.Tones));
