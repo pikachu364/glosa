@@ -26,7 +26,7 @@ public class NeedleMeterTests
     }
 
     [Fact]
-    public void TheNeedleJumpsUpAndSinksBackToWhatIsHeld()
+    public void TheNeedleJumpsUpAndStaysWhileTheNoteIsHeld()
     {
         var motion = new NeedleMotion();
         double first = motion.Move(100, 100, Tick);
@@ -34,7 +34,9 @@ public class NeedleMeterTests
 
         Assert.InRange(first, 40, 100);
         Assert.InRange(peak, 85, 100);
-        Assert.Equal(100 * NeedleMotion.Sustain, Run(motion, 100, 5000), 0.5);
+        Assert.Equal(100, Run(motion, 100, 5000), 0.5);
+        // A softer one left of two.
+        Assert.Equal(40, Run(motion, 40, 1000), 0.5);
     }
 
     [Fact]
@@ -44,8 +46,7 @@ public class NeedleMeterTests
         // Struck and let go between two looks, as a drum is.
         motion.Move(100, 0, Tick);
         double before = motion.Move(0, 0, Tick);
-        Assert.InRange(before, 60, 100);
-        before = motion.Move(0, 0, Tick);
+        Assert.InRange(before, 50, 100);
         for (int t = 0; t < 3000; t += Tick)
         {
             double now = motion.Move(0, 0, Tick);
@@ -56,12 +57,27 @@ public class NeedleMeterTests
     }
 
     [Fact]
+    public void ItIsDownAgainBetweenTwoDrumBeats()
+    {
+        var motion = new NeedleMotion();
+        motion.Move(100, 0, Tick);
+        Assert.InRange(Run(motion, 0, 350), 0, 10);
+    }
+
+    [Fact]
+    public void ThePartThatCanBeHeardAtAllMovesIt()
+    {
+        Assert.Equal(NeedleMotion.Least, Run(new NeedleMotion(), 0.5, 2000), 0.5);
+        Assert.Equal(0, Run(new NeedleMotion(), 0, 2000));
+    }
+
+    [Fact]
     public void ASofterNoteDoesNotPullItDownAndAHarderOneLiftsIt()
     {
         var motion = new NeedleMotion();
         motion.Move(100, 0, Tick);
         double before = motion.Move(0, 0, Tick);
-        Assert.InRange(motion.Move(20, 0, Tick), before - 12, 100);
+        Assert.InRange(motion.Move(20, 0, Tick), before - 15, 100);
         Run(motion, 0, 500);
         Assert.InRange(motion.Move(100, 0, 200), 90, 100);
     }
@@ -115,12 +131,16 @@ public class NeedleMeterTests
         for (int i = 0; i < 200; i++) row.MoveNeedle(Tick);
         Assert.Equal(song / 4, row.Needle, 0.5);
 
-        // The panel takes a part turned right down for one the song has said nothing of.
         row.FollowSong();
         panel.Track(0, 0x0007B0);
         row.Refresh();
         for (int i = 0; i < 200; i++) row.MoveNeedle(Tick);
         Assert.Equal(0, row.Needle);
+
+        // Brought up by hand, a part the song has silent is heard.
+        row.Volume = 100;
+        for (int i = 0; i < 200; i++) row.MoveNeedle(Tick);
+        Assert.Equal(song, row.Needle, 1.0);
     }
 
     [Theory]
