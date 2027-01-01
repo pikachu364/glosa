@@ -33,6 +33,7 @@ public interface IEventSink
     /// </summary>
     int? WaitingPort => null;
 
-    /// <summary>Sends the one channel message waiting for <see cref="WaitingPort"/>.</summary>
-    void SendWaiting() { }
+    /// <summary>Sends the change waiting for <see cref="WaitingPort"/>, a channel message or a few.</summary>
+    /// <returns>How many bytes it came to.</returns>
+    int SendWaiting() => 0;
 }

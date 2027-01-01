@@ -475,7 +475,7 @@ public sealed class Sequencer : IDisposable
     }
 
     /// <summary>
-    /// Sends one message the sink has waiting, if its port is free: not in the middle of a
+    /// Sends one change the sink has waiting, if its port is free: not in the middle of a
     /// SysEx, and not before the cable allows. Otherwise it waits for the next time round.
     /// </summary>
     /// <remarks>Under a pause as well: it is asked for by hand and makes no sound itself.</remarks>
@@ -489,8 +489,7 @@ public sealed class Sequencer : IDisposable
             if (_state == PlaybackState.Stopped || _sysExOpen[port]
                 || (RateOn(port, rate) > 0 && ElapsedUs() < Volatile.Read(ref _portReadyUs[port])))
                 return;
-            _sink.SendWaiting();
-            Spend(port, 3, rate);
+            Spend(port, _sink.SendWaiting(), rate);
         }
     }
 

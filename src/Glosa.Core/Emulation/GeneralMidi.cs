@@ -25,6 +25,9 @@ public static class GeneralMidi
         return bankMsb == 0 && bankLsb == 0 ? name : $"{name} ({bankMsb}:{bankLsb})";
     }
 
+    /// <summary>The tones of a module there is no list of its own for, or the usual drum sets.</summary>
+    internal static IReadOnlyList<ToneChoice> Choices(bool rhythm) => rhythm ? Kits : Tones;
+
     private static readonly string[] Instruments =
     [
         "Acoustic Grand Piano", "Bright Acoustic Piano", "Electric Grand Piano",
@@ -55,4 +58,15 @@ public static class GeneralMidi
         "Reverse Cymbal", "Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet",
         "Telephone Ring", "Helicopter", "Applause", "Gunshot",
     ];
+
+    private static readonly ToneChoice[] Tones =
+        [.. Instruments.Select((name, i) => new ToneChoice(0, 0, (byte)i, name, "", Rhythm: false))];
+
+    /// <summary>
+    /// The programs GS and XG modules alike have their main drum sets on. Without a bank: on XG
+    /// one of 0 would make the part a melodic one.
+    /// </summary>
+    private static readonly ToneChoice[] Kits =
+        [.. new byte[] { 0, 8, 16, 24, 25, 32, 40, 48 }
+                .Select(i => new ToneChoice(null, 0, i, PartLabel(0, 0, i, rhythm: true), "", Rhythm: true))];
 }

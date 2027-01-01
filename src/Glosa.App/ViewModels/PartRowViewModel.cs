@@ -39,8 +39,40 @@ public sealed partial class PartRowViewModel : ViewModelBase
 
     public byte[] Velocity => _part.NoteVelocity;
 
+    /// <summary>The tone the part is on: the one picked by hand, or the song's.</summary>
     [ObservableProperty]
     public partial string Instrument { get; set; } = string.Empty;
+
+    /// <summary>Whether the tone was picked by hand.</summary>
+    [ObservableProperty]
+    public partial bool ToneHeld { get; set; }
+
+    /// <summary>
+    /// The module's own name for the tone the song has the part on, or General MIDI's for what
+    /// the song asks.
+    /// </summary>
+    public string SongTone => _tones.Label(Port, Channel)
+        ?? GeneralMidi.PartLabel(_part.BankMsb, _part.BankLsb, _part.Program, _part.Rhythm);
+
+    public string Module => _tones.Module;
+
+    public IReadOnlyList<ToneChoice> Tones => _tones.Choices(Port, Channel);
+
+    public ToneChoice? PickedTone => _tones.Picked(Port, Channel);
+
+    /// <summary>Puts the part on a tone whatever the song asks for, or back on the song's when null.</summary>
+    public void PickTone(ToneChoice? tone)
+    {
+        _tones.Pick(Port, Channel, tone);
+        ShowTone();
+    }
+
+    private void ShowTone()
+    {
+        ToneChoice? picked = PickedTone;
+        Instrument = picked?.Name ?? SongTone;
+        ToneHeld = picked is not null;
+    }
 
     /// <summary>
     /// The volume the part is at. Set from the monitor, it stands in for the song's, as
@@ -145,9 +177,7 @@ public sealed partial class PartRowViewModel : ViewModelBase
 
     public void Refresh()
     {
-        // The module's own name for what it is playing, or General MIDI's for what the song asks.
-        Instrument = _tones.Label(Port, Channel)
-            ?? GeneralMidi.PartLabel(_part.BankMsb, _part.BankLsb, _part.Program, _part.Rhythm);
+        ShowTone();
         ShowVolume();
         Pan = _part.Panpot;
         Expression = _part.Expression;

@@ -3033,7 +3033,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string? type = _define.InitializeTypeOf(UseModule);
         bool gs = string.Equals(type, InitializeType.GS, StringComparison.OrdinalIgnoreCase);
         byte own = ToneMap.Of(UseModule, type)?.Native ?? 0;
-        _player.Tones.Use(ToneNames.Of(UseModule), gs, voiceMap ?? own);
+        _player.Tones.Use(ToneNames.Of(UseModule), gs, voiceMap ?? own, UseModule);
     }
 
     /// <summary>

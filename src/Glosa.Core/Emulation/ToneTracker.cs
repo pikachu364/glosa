@@ -8,8 +8,9 @@ namespace Glosa.Core.Emulation;
 /// </summary>
 /// <remarks>
 /// Sits behind the emulation layer, so it sees the song as converted for the module and not
-/// as written, which is what <see cref="PanelState"/> has. Nothing is changed on the way
-/// through.
+/// as written, which is what <see cref="PanelState"/> has. The only thing changed on the way
+/// through is the tone of a channel that was given one by hand (<see cref="PartTones"/>): the
+/// song's own are followed, for going back to, and not passed on.
 ///
 /// A bank only counts once a program change follows it, as on the machine. The parts are
 /// written on the playback thread and read by the monitor, like the panel.
@@ -24,6 +25,8 @@ public sealed class ToneTracker : IEventSink
     private readonly byte _toneMap;
     private readonly Part[] _parts = new Part[IEventSink.PortCount * 16];
 
+    private readonly PartTones _picks;
+
     private ToneNames? _names;
     private bool _startsGs;
     private byte _startsOnVoiceMap;
@@ -32,8 +35,10 @@ public sealed class ToneTracker : IEventSink
 
     /// <param name="panel">Says which part listens to which channel (<see cref="PanelState.PartReceive"/>).</param>
     /// <param name="toneMap">The map the emulation layer keeps a Sound Canvas on, or 0.</param>
-    internal ToneTracker(IEventSink output, PanelState panel, byte toneMap)
+    /// <param name="picks">The tones picked by hand.</param>
+    internal ToneTracker(IEventSink output, PanelState panel, byte toneMap, PartTones? picks = null)
     {
+        _picks = picks ?? new PartTones();
         _output = output;
         _panel = panel;
         _toneMap = toneMap;
@@ -79,22 +84,101 @@ public sealed class ToneTracker : IEventSink
     /// </summary>
     /// <param name="gs">Whether the player's reset puts an MU in its TG300B mode.</param>
     /// <param name="voiceMap">The Voice Map the player puts an MU on.</param>
-    public void Use(ToneNames? names, bool gs, byte voiceMap)
+    /// <param name="module">What the player calls the module.</param>
+    public void Use(ToneNames? names, bool gs, byte voiceMap, string module = "GM")
     {
+        Module = module;
+        _picks.For(module);
         _names = names;
         _startsGs = gs;
         _startsOnVoiceMap = voiceMap;
         Reset();
     }
 
-    /// <summary>The name of the tone a part is on, or null when the module has no names.</summary>
+    /// <summary>What the player calls the connected module.</summary>
+    public string Module { get; private set; } = "GM";
+
+    /// <summary>The name of the tone the song has a part on, or null when the module has no names.</summary>
     public string? Label(int port, int channel)
     {
         if (_names is not { } names) return null;
         Part part = _parts[port * 16 + channel];
-        byte map = part.Map0 != 0 ? part.Map0 : _toneMap;
         return names.Label(new PartTone(part.ToneMsb, part.ToneLsb, part.Program, part.Rhythm, part.Selected),
-                           new ToneMode(_gs, _voiceMap, map), channel);
+                           ModeOf(part), channel);
+    }
+
+    private ToneMode ModeOf(Part part) => new(_gs, _voiceMap, part.Map0 != 0 ? part.Map0 : _toneMap);
+
+    /// <summary>The tones, or drum sets, a part can be put on.</summary>
+    public IReadOnlyList<ToneChoice> Choices(int port, int channel)
+    {
+        Part part = _parts[port * 16 + channel];
+        return _names?.Choices(part.Rhythm, ModeOf(part), channel) ?? GeneralMidi.Choices(part.Rhythm);
+    }
+
+    /// <summary>The tone picked by hand for a part, or null when it is on the song's.</summary>
+    public ToneChoice? Picked(int port, int channel)
+        => _panel.Source(port, channel) is var (from, on) ? _picks.Picked(from, on) : null;
+
+    /// <summary>Puts a part on a tone, or back on the song's when null.</summary>
+    /// <remarks>On the channel it listens to, so parts sharing one change together.</remarks>
+    public void Pick(int port, int channel, ToneChoice? tone)
+    {
+        if (_panel.Source(port, channel) is var (from, on)) _picks.Pick(from, on, tone);
+    }
+
+    public int? WaitingPort => _picks.FirstWaiting()?.Port;
+
+    public int SendWaiting() => _picks.FirstWaiting() is var (port, channel) ? SendTone(port, channel) : 0;
+
+    /// <summary>Puts a channel on the tone picked by hand, or the song's own where there is none.</summary>
+    /// <returns>How many bytes went out.</returns>
+    private int SendTone(int port, int channel)
+    {
+        int sent = 0;
+        if (_picks.Take(port, channel) is { } picked)
+        {
+            if (picked.BankMsb is { } bank) SendBank(bank, picked.BankLsb);
+            SendProgram(picked.Program);
+            return sent;
+        }
+
+        Part part = PartOn(port, channel);
+        bool banks = _names?.Family != ToneFamily.Cm64;
+        byte msb = part.ToneMsb;
+        if (part.Rhythm && msb == 0)
+        {
+            // On XG a bank of 0 makes a part a melodic one; the song's rhythm part has none.
+            if (_names is null) banks = false;
+            else if (_names.Family == ToneFamily.Mu && !_gs) msb = 127;
+        }
+
+        if (banks) SendBank(msb, part.ToneLsb);
+        SendProgram(part.Program);
+        // A bank the song has sent for its next program change.
+        if (banks && (part.BankMsb, part.BankLsb) != (part.ToneMsb, part.ToneLsb)) SendBank(part.BankMsb, part.BankLsb);
+        return sent;
+
+        void SendBank(byte high, byte low)
+        {
+            _output.SendShort(port, (uint)(0xB0 | channel | high << 16));
+            _output.SendShort(port, (uint)(0xB0 | channel | 0x20 << 8 | low << 16));
+            sent += 6;
+        }
+
+        void SendProgram(byte program)
+        {
+            _output.SendShort(port, (uint)(0xC0 | channel | program << 8));
+            sent += 2;
+        }
+    }
+
+    /// <summary>The first part listening to a channel.</summary>
+    private Part PartOn(int port, int channel)
+    {
+        int source = port * 16 + channel;
+        int part = source < PanelState.ModuleParts ? Array.IndexOf(_panel.PartReceive, (byte)source) : source;
+        return _parts[part < 0 ? source : part];
     }
 
     /// <summary>Back to how the player's initialisation leaves the module.</summary>
@@ -109,17 +193,28 @@ public sealed class ToneTracker : IEventSink
     private void ResetParts()
     {
         for (int i = 0; i < _parts.Length; i++) _parts[i].Reset(rhythm: i % 16 == 9);
+        _picks.Doubt();
     }
 
     public void SendShort(int port, uint packedMessage)
     {
-        if (_names is not null) Follow(port, packedMessage);
+        int channel = (int)(packedMessage & 0x0F);
+        if (SetsTone(packedMessage))
+        {
+            Follow(port, packedMessage);
+            if (_picks.Picked(port, channel) is not null) return;
+        }
+        else if ((packedMessage & 0xF0) == 0x90 && (packedMessage >> 16 & 0x7F) != 0 && _picks.IsDue(port, channel))
+        {
+            SendTone(port, channel);
+        }
         _output.SendShort(port, packedMessage);
     }
 
     public void SendLong(int port, ReadOnlySpan<byte> sysEx)
     {
-        if (_names is { } names) Watch(names.Family, port, sysEx);
+        // One with no names may understand any of them.
+        Watch(_names?.Family ?? ToneFamily.Mu, port, sysEx);
         _output.SendLong(port, sysEx);
     }
 
@@ -127,12 +222,12 @@ public sealed class ToneTracker : IEventSink
 
     public bool IsCable(int port) => _output.IsCable(port);
 
+    /// <summary>Whether it is a program change, or half of a bank for one.</summary>
+    private static bool SetsTone(uint message)
+        => (message & 0xF0) == 0xC0 || (message & 0xF0) == 0xB0 && (message >> 8 & 0x7F) is 0x00 or 0x20;
+
     private void Follow(int port, uint message)
     {
-        uint kind = message & 0xF0;
-        uint number = message >> 8 & 0x7F;
-        if (kind != 0xC0 && !(kind == 0xB0 && number is 0x00 or 0x20)) return;
-
         // On ports A and B the message goes to the parts listening for it, as the panel has it.
         int source = port << 4 | (int)(message & 0x0F);
         if (source >= PanelState.ModuleParts)
@@ -156,7 +251,8 @@ public sealed class ToneTracker : IEventSink
     /// <summary>Follows the exclusives that reset the machine or pick a part's tone.</summary>
     private void Watch(ToneFamily family, int port, ReadOnlySpan<byte> data)
     {
-        // The CM-64 knows none of these.
+        // The CM-64 knows none of these. What is not for its display may be a reset, or a tone.
+        if (family == ToneFamily.Cm64 && data is not [0xF0, 0x41, _, 0x16, 0x12, 0x20, ..]) _picks.Doubt();
         if (family == ToneFamily.Cm64 || data.Length < 6 || data[0] != 0xF0) return;
 
         // GM System On, and GM2's: F0 7E dev 09 01|03 F7.
@@ -194,6 +290,7 @@ public sealed class ToneTracker : IEventSink
         if (data[3] == 0x49 && parameter == 0x000012)
         {
             _voiceMap = data[7];
+            _picks.Doubt();
         }
         // XG System On, and All Parameter Reset.
         else if (data[3] == 0x4C && parameter is 0x00007E or 0x00007F)
@@ -222,7 +319,9 @@ public sealed class ToneTracker : IEventSink
             case 0x001015: part.Rhythm = value != 0; break;   // USE FOR RHYTHM PART
             case 0x004000: part.BankLsb = value; break;       // TONE MAP NUMBER (= CC#32)
             case 0x004001: part.Map0 = value; break;          // TONE MAP-0 NUMBER
+            default: return;
         }
+        _picks.Doubt();
     }
 
     private void WriteXg(int port, int address, byte value)
@@ -238,6 +337,8 @@ public sealed class ToneTracker : IEventSink
             case 0x02: part.BankLsb = value; break;
             case 0x03: part.Select(value); break;
             case 0x07: part.Rhythm = value != 0; break;       // PART MODE
+            default: return;
         }
+        _picks.Doubt();
     }
 }

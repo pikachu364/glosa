@@ -62,6 +62,16 @@ public partial class MonitorView : UserControl
         e.Handled = true;
     }
 
+    /// <summary>Opens the list of tones under the name of the part's.</summary>
+    private void OnTone(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: PartRowViewModel { Tones.Count: > 0 } part } name) return;
+        var picker = new TonePickerView { DataContext = new TonePickerViewModel(part) };
+        var list = new Flyout { Content = picker, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        picker.Done += list.Hide;
+        list.ShowAt(name);
+    }
+
     /// <summary>How tall a part's box is, its margins left out, when the parts are meters.</summary>
     public double MeterHeight
     {
