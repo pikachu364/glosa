@@ -176,6 +176,7 @@ TMIDI definition files are not included with this software. Use one exported fro
 - **Window → Monitor...** shows the state of each part. **Monitor keyboard** in Preferences chooses the colors of its keyboards.
   - To change a part's volume, move its slider, or click the number and type 0 to 127. The number is then shown in color, and the part keeps its proportion as the song changes its own volume. Double-click the slider, or play another song, to go back to the volume in the song.
   - A part with **Fix** checked stays at its volume instead, whatever the song does.
+  - Click the name of a part's tone to choose another from a list. The list stays open, so you can try one after another by clicking or with the up and down keys. The name is then shown in color, and the part stays on that tone even if the song asks for another. Press **As in the song**, or play another song, to go back. The song's file is not changed.
   - A song with more than 16 parts has buttons, **A**, **B** and so on, at the top. Each goes to the parts of its port.
   - Choose **Analog meters** for **Monitor display** in Preferences to have a meter with a needle and an upright volume slider for each part, in place of its keyboard. The needles are worked out from how hard the notes are struck, the volume and so on; they do not measure the sound the module makes.
 - **Window → Words and Pictures...** shows lyrics and pictures along with the song.

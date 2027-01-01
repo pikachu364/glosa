@@ -240,7 +240,7 @@ public class PartVolumesTests
     }
 
     [Fact]
-    public async Task AVolumeIsKeptForTheSameSongAndNotForAnother()
+    public async Task WhatIsSetByHandIsKeptForTheSameSongAndNotForAnother()
     {
         string folder = Directory.CreateTempSubdirectory("glosa-volumes-").FullName;
         try
@@ -258,12 +258,15 @@ public class PartVolumesTests
             player.Controller.SetPlaylist(list);
             await player.Controller.Play(0);
             player.Volumes.Hold(0, 0, 10, 100);
+            player.Tones.Pick(0, 0, player.Tones.Choices(0, 0)[5]);
             await player.Controller.Stop();
             await player.Controller.Play(0);
             Assert.Equal(10, player.Volumes.Held(0, 0, 100));
+            Assert.NotNull(player.Tones.Picked(0, 0));
 
             await player.Controller.Next();
             Assert.Null(player.Volumes.Held(0, 0, 100));
+            Assert.Null(player.Tones.Picked(0, 0));
         }
         finally
         {

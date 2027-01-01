@@ -17,13 +17,13 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
 
     public EmulationFilter(IEventSink output, EmulationSettings settings,
                            PatchMapSet patches, PanelState? panel = null,
-                           PartVolumes? volumes = null)
+                           PartVolumes? volumes = null, PartTones? tones = null)
     {
         Settings = settings;
         Patches = patches;
         Panel = panel ?? new PanelState(settings.DrumTrack);
         Volumes = volumes ?? new PartVolumes();
-        _output = new ToneTracker(output, Panel, (byte)settings.MapSelect);
+        _output = new ToneTracker(output, Panel, (byte)settings.MapSelect, tones);
         Parts = new PartStateTable(settings.DrumTrack);
         _sysEx = new SysExInterpreter(this);
     }
@@ -119,11 +119,13 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
         _ => true,
     };
 
-    public int? WaitingPort => Volumes.FirstWaiting()?.Port;
+    public int? WaitingPort => Volumes.FirstWaiting()?.Port ?? _output.WaitingPort;
 
-    public void SendWaiting()
+    public int SendWaiting()
     {
-        if (Volumes.FirstWaiting() is var (port, channel)) SendVolume(port, channel);
+        if (Volumes.FirstWaiting() is not var (port, channel)) return _output.SendWaiting();
+        SendVolume(port, channel);
+        return 3;
     }
 
     /// <summary>Sends a channel the volume set by hand, or the song's own where there is none.</summary>

@@ -491,6 +491,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="MonitorChord" xml:space="preserve">
     <value>Chord</value>
   </data>
+  <data name="MonitorDrumsOf" xml:space="preserve">
+    <value>{0}: drum sets ({1})</value>
+  </data>
   <data name="MonitorFixVolume" xml:space="preserve">
     <value>Fix</value>
   </data>
@@ -520,6 +523,18 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="MonitorTone" xml:space="preserve">
     <value>Tone</value>
+  </data>
+  <data name="MonitorToneFind" xml:space="preserve">
+    <value>Find by name or number</value>
+  </data>
+  <data name="MonitorToneOf" xml:space="preserve">
+    <value>{0}: tones ({1})</value>
+  </data>
+  <data name="MonitorToneSong" xml:space="preserve">
+    <value>As in the song ({0})</value>
+  </data>
+  <data name="MonitorToneTip" xml:space="preserve">
+    <value>Click to choose another tone for the part</value>
   </data>
   <data name="MonitorVoices" xml:space="preserve">
     <value>Voices</value>

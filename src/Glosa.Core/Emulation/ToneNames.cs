@@ -51,6 +51,8 @@ public sealed class ToneNames
 
         public static int Key(int msb, int lsb, int program) => msb << 14 | lsb << 7 | program;
 
+        public static (int Msb, int Lsb, int Program) Parts(int key) => (key >> 14, key >> 7 & 0x7F, key & 0x7F);
+
         public string? Tone(int msb, int lsb, int program)
             => Tones.GetValueOrDefault(Key(msb, lsb, program));
 
@@ -106,6 +108,45 @@ public sealed class ToneNames
         _ => Cm64(tone, channel),
     };
 
+    /// <summary>The tones a part can be put on, or the drum sets for a rhythm part, in order.</summary>
+    /// <remarks>
+    /// On a Sound Canvas those of its own map, whichever the song is on: all it has. A CM-64
+    /// has one drum set, so nothing to choose from.
+    /// </remarks>
+    internal IReadOnlyList<ToneChoice> Choices(bool rhythm, ToneMode mode, int channel)
+    {
+        bool xg = Family == ToneFamily.Mu && !mode.Gs;
+        Map map = Family switch
+        {
+            ToneFamily.SoundCanvas => _maps[_native.ToString()],
+            ToneFamily.Mu when mode.Gs => _maps["gs"],
+            ToneFamily.Mu => XgMap(mode),
+            _ => _maps[channel < PcmChannel ? "la" : "pcm"],
+        };
+
+        if (rhythm)
+        {
+            if (Family == ToneFamily.Cm64) return [];
+            // XG picks the kind of set by the bank. GS has the program alone, and the map.
+            return [.. map.Drums.Select(entry => (Of: Map.Parts(entry.Key), entry.Value))
+                          .OrderByDescending(drum => drum.Of.Msb == (xg ? 127 : 0))
+                          .ThenByDescending(drum => drum.Of.Msb).ThenBy(drum => drum.Of.Program)
+                          .Select(drum => new ToneChoice((byte)drum.Of.Msb, _native, (byte)drum.Of.Program, drum.Value,
+                                                         drum.Of.Msb is 0 or 127 ? "" : $"{drum.Of.Msb}", Rhythm: true))];
+        }
+
+        return [.. map.Tones.Select(entry => (Of: Map.Parts(entry.Key), entry.Value))
+                      .OrderBy(tone => tone.Of.Program).ThenBy(tone => tone.Of.Msb).ThenBy(tone => tone.Of.Lsb)
+                      .Select(tone => new ToneChoice(
+                          Family == ToneFamily.Cm64 ? null : (byte)tone.Of.Msb,
+                          Family == ToneFamily.SoundCanvas ? _native : (byte)tone.Of.Lsb,
+                          (byte)tone.Of.Program, tone.Value,
+                          tone.Of is { Msb: 0, Lsb: 0 } ? "" : xg ? $"{tone.Of.Msb}/{tone.Of.Lsb}" : $"{tone.Of.Msb}",
+                          Rhythm: false))];
+    }
+
+    private Map XgMap(ToneMode mode) => _maps.GetValueOrDefault("xg") ?? _maps[mode.VoiceMap == 0 ? "basic" : "native"];
+
     private string SoundCanvas(PartTone tone, ToneMode mode)
     {
         int number = _native == 0 ? 0
@@ -129,7 +170,7 @@ public sealed class ToneNames
 
     private string Xg(PartTone tone, ToneMode mode)
     {
-        Map map = _maps.GetValueOrDefault("xg") ?? _maps[mode.VoiceMap == 0 ? "basic" : "native"];
+        Map map = XgMap(mode);
 
         // A rhythm part that was sent no rhythm bank is on the drum bank.
         bool drumBank = tone.BankMsb is 120 or 126 or 127;

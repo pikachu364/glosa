@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Glosa.App"
+             xmlns:vm="using:Glosa.App.ViewModels"
+             xmlns:e="using:Glosa.Core.Emulation"
+             x:Class="Glosa.App.Views.TonePickerView"
+             x:DataType="vm:TonePickerViewModel"
+             Width="270">
+    <StackPanel Spacing="6">
+        <TextBlock Text="{Binding Title}" FontSize="12" Opacity="0.7" Margin="2,0" />
+        <TextBox Name="FindBox" Text="{Binding Find}" PlaceholderText="{x:Static l:Strings.MonitorToneFind}"
+                 AutomationProperties.Name="{x:Static l:Strings.MonitorToneFind}" />
+        <Button Name="SongButton" Content="{Binding SongTone}" Click="OnSong"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+        <ListBox Name="List" Classes="plain" Height="260" ItemsSource="{Binding Shown}"
+                 SelectedItem="{Binding Marked, Mode=TwoWay}"
+                 AutomationProperties.Name="{Binding Title}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="e:ToneChoice">
+                    <Grid ColumnDefinitions="34,46,*">
+                        <TextBlock Text="{Binding Number}" Opacity="0.6" />
+                        <TextBlock Grid.Column="1" Text="{Binding Bank}" Opacity="0.6" />
+                        <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </StackPanel>
+</UserControl>

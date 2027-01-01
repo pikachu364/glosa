@@ -22,9 +22,11 @@
                 <TextBlock Grid.Column="0" Text="{Binding Label}"
                            FontFamily="Consolas, monospace"
                            VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding Instrument}"
-                           TextTrimming="CharacterEllipsis" FontSize="11"
-                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                <Button Grid.Column="1" Classes="tone" Click="OnTone" VerticalAlignment="Center" Margin="0,0,6,0"
+                        ToolTip.Tip="{x:Static l:Strings.MonitorToneTip}">
+                    <TextBlock Classes.held="{Binding ToneHeld}" Text="{Binding Instrument}"
+                               TextTrimming="CharacterEllipsis" FontSize="11" />
+                </Button>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <DockPanel Margin="0,0,8,0">
                         <CheckBox DockPanel.Dock="Right" Classes="part"
@@ -64,9 +66,12 @@
                     </DockPanel>
                     <c:NeedleMeter DockPanel.Dock="Top" Value="{Binding Needle}" />
                     <!-- Two lines whether or not the name takes them, so that the faders stand level. -->
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding Instrument}" Height="27" Margin="0,3"
-                               FontSize="10" LineHeight="13" TextAlignment="Center"
-                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                    <Button DockPanel.Dock="Top" Classes="tone" Click="OnTone" Height="27" Margin="0,3"
+                            ToolTip.Tip="{x:Static l:Strings.MonitorToneTip}">
+                        <TextBlock Classes.held="{Binding ToneHeld}" Text="{Binding Instrument}"
+                                   FontSize="10" LineHeight="13" TextAlignment="Center"
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                    </Button>
                     <Grid ColumnDefinitions="3*,20,4*,Auto,2*">
                         <Slider Grid.Column="1" Classes="fader" Orientation="Vertical" Minimum="0" Maximum="127"
                                 MinHeight="0" Value="{Binding Volume, Mode=TwoWay}"
@@ -153,6 +158,26 @@
             <Setter Property="Height" Value="12" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+
+        <!-- A part's tone: only text until the pointer is over it. -->
+        <Style Selector="Button.tone">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Back" Background="Transparent" CornerRadius="3">
+                        <ContentPresenter Content="{TemplateBinding Content}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.tone:pointerover /template/ Border#Back, Button.tone:focus-visible /template/ Border#Back">
+            <Setter Property="Background" Value="{DynamicResource AppLineBrush}" />
+        </Style>
+        <Style Selector="Button.tone TextBlock.held">
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="FontWeight" Value="Bold" />
         </Style>
 
         <Style Selector="Button.port">

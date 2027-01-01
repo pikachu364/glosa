@@ -1407,6 +1407,15 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0}: drum sets ({1}).
+        /// </summary>
+        public static string MonitorDrumsOf {
+            get {
+                return ResourceManager.GetString("MonitorDrumsOf", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Fix.
         /// </summary>
         public static string MonitorFixVolume {
@@ -1493,6 +1502,42 @@ namespace Glosa.App {
         public static string MonitorTone {
             get {
                 return ResourceManager.GetString("MonitorTone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Find by name or number.
+        /// </summary>
+        public static string MonitorToneFind {
+            get {
+                return ResourceManager.GetString("MonitorToneFind", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: tones ({1}).
+        /// </summary>
+        public static string MonitorToneOf {
+            get {
+                return ResourceManager.GetString("MonitorToneOf", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to As in the song ({0}).
+        /// </summary>
+        public static string MonitorToneSong {
+            get {
+                return ResourceManager.GetString("MonitorToneSong", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Click to choose another tone for the part.
+        /// </summary>
+        public static string MonitorToneTip {
+            get {
+                return ResourceManager.GetString("MonitorToneTip", resourceCulture);
             }
         }
         

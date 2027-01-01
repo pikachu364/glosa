@@ -488,6 +488,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="MonitorChord" xml:space="preserve">
     <value>コード</value>
   </data>
+  <data name="MonitorDrumsOf" xml:space="preserve">
+    <value>{0} のドラムセット（{1}）</value>
+  </data>
   <data name="MonitorFixVolume" xml:space="preserve">
     <value>固定</value>
   </data>
@@ -517,6 +520,18 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="MonitorTone" xml:space="preserve">
     <value>音色</value>
+  </data>
+  <data name="MonitorToneFind" xml:space="preserve">
+    <value>名前か番号で絞り込み</value>
+  </data>
+  <data name="MonitorToneOf" xml:space="preserve">
+    <value>{0} の音色（{1}）</value>
+  </data>
+  <data name="MonitorToneSong" xml:space="preserve">
+    <value>曲のとおり（{0}）</value>
+  </data>
+  <data name="MonitorToneTip" xml:space="preserve">
+    <value>クリックすると、このパートの音色を選べます</value>
   </data>
   <data name="MonitorVoices" xml:space="preserve">
     <value>発音数</value>
