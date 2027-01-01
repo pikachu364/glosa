@@ -103,14 +103,14 @@ public sealed partial class PartRowViewModel : ViewModelBase
 
     /// <summary>Moves <see cref="Needle"/> on by <paramref name="elapsedMs"/> milliseconds.</summary>
     /// <remarks>
-    /// The panel's levels are at the song's volume. The meter is beside the slider, so it goes
-    /// by the volume the part is really at.
+    /// The panel's own level is at the song's volume. The meter is beside the slider, so it
+    /// goes by the volume the part is really at.
     /// </remarks>
     public void MoveNeedle(int elapsedMs)
     {
-        double volume = Whole(VolumeHeld ? Volume : _part.VolumeInForce) / (double)_part.LevelVolume;
-        double At(int level) => Math.Min(127, level * volume * volume);
-        Needle = _motion.Move(At(_part.TakeStruck()), At(_panel.LevelOf(_part)), elapsedMs);
+        double volume = Whole(VolumeHeld ? Volume : _part.VolumeInForce) / 127.0;
+        double At(int level) => level * volume * volume;
+        Needle = _motion.Move(At(_part.TakeStruck()), At(_panel.FullLevelOf(_part)), elapsedMs);
     }
 
     private static int Whole(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);

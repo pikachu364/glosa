@@ -54,8 +54,15 @@ public sealed class DisplayPart
     /// <summary>The last program change.</summary>
     public byte Program { get; set; }
 
-    /// <summary>CC#11.</summary>
-    public byte Expression { get; set; }
+    /// <summary>CC#11. Zero until the song sends one.</summary>
+    public byte Expression
+    {
+        get;
+        set { field = value; _expressionSet = true; }
+    }
+
+    /// <summary>Whether the song has set <see cref="Expression"/>, to zero included.</summary>
+    private bool _expressionSet;
 
     /// <summary>CC#1.</summary>
     public byte Modulation { get; set; }
@@ -147,39 +154,37 @@ public sealed class DisplayPart
     /// Read linearly instead, a part playing at middling settings meters about twice as
     /// high as the module's own display shows it.
     ///
-    /// A control still at zero is one the song has not sent — the panel keeps them that way
-    /// so that parts a song never touches can be told apart — so what a reset would have
-    /// left there stands in. Taking it as silence would black out every file that never
-    /// sends volume; taking it as full would read a part 1.27 times too loud.
+    /// For a control the song has not sent, what a reset would have left there stands in.
+    /// Taking it as silence would black out every file that never sends volume; taking it as
+    /// full would read a part 1.27 times too loud. One the song has sent as zero is silence.
     ///
-    /// Rounded up, so a part holding any note at all is above one holding none.
+    /// Rounded up, so a part holding any note that can be heard is above one holding none.
     /// </remarks>
-    public int Level
+    public int Level => LevelAt(Loudest, VolumeInForce);
+
+    /// <summary>The velocity of the loudest note held, or zero.</summary>
+    internal int Loudest
     {
         get
         {
-            long loudest = 0;
+            int loudest = 0;
             for (int note = 0; note < Notes.Length; note++)
                 if (Notes[note] != 0 && NoteVelocity[note] > loudest) loudest = NoteVelocity[note];
-
-            return LevelAt((int)loudest);
+            return loudest;
         }
     }
 
-    /// <summary><see cref="Level"/>, were <paramref name="velocity"/> the loudest note held.</summary>
-    internal int LevelAt(int velocity)
+    /// <summary>
+    /// <see cref="Level"/>, were <paramref name="velocity"/> the loudest note held and the part
+    /// at <paramref name="volume"/>.
+    /// </summary>
+    internal int LevelAt(int velocity, long volume)
     {
-        if (velocity == 0) return 0;
-
-        long volume = LevelVolume;
-        long expression = Expression > 0 ? Expression : DefaultExpression;
+        long expression = _expressionSet ? Expression : DefaultExpression;
 
         long amplitude = (long)velocity * velocity * volume * volume * expression * expression;
         return (int)((amplitude + FullScale - 1) / FullScale);
     }
-
-    /// <summary>The volume <see cref="Level"/> is worked out at.</summary>
-    public int LevelVolume => Volume > 0 ? Volume : DefaultVolume;
 
     private int _struck;
 
@@ -190,7 +195,8 @@ public sealed class DisplayPart
     }
 
     /// <summary>
-    /// The level of the loudest note struck since this was last asked, or zero.
+    /// The level of the loudest note struck since this was last asked, or zero: what it would
+    /// be with the part's volume at the top.
     /// </summary>
     /// <remarks>
     /// For a meter: a drum can be struck and let go between two looks at <see cref="Level"/>.
@@ -221,7 +227,7 @@ public sealed class DisplayPart
         EqTrebleFrequency = 0x36;
 
         Volume = BankLsb = BankMsb = Program = Expression = Modulation = 0;
-        VolumeSet = false;
+        VolumeSet = _expressionSet = false;
         ReverbSend = ChorusSend = VariationSend = 0;
         Cutoff = Resonance = VibratoDelay = Attack = Decay = Release = 0;
         VibratoRate = VibratoDepth = VibratoDelay2 = 0;
@@ -468,6 +474,11 @@ public sealed class PanelState
     /// reason: the knob is a volume control, and those are defined in decibels.
     /// </remarks>
     public int LevelOf(DisplayPart part) => UnderMaster(part.Level);
+
+    /// <summary><see cref="LevelOf"/>, were the part's volume at the top.</summary>
+    public int FullLevelOf(DisplayPart part) => FullLevel(part, part.Loudest);
+
+    private int FullLevel(DisplayPart part, int velocity) => UnderMaster(part.LevelAt(velocity, 127));
 
     private int UnderMaster(int level)
     {
@@ -802,7 +813,7 @@ public sealed class PanelState
                 part.NoteVelocity[note] = data2;
                 if (!part.Rhythm) MelodicNotes[note]++;
                 part.NotesPlayed++;
-                part.Strike(UnderMaster(part.LevelAt(data2)));
+                part.Strike(FullLevel(part, data2));
                 part.Sounding++;
                 break;
 

@@ -1094,7 +1094,7 @@ public class PanelTrackingTests
         EmulationFilter f = Build();
         DisplayPart part = f.Panel.Part(0, 0);
 
-        // Zero means unsaid, not silence, so volume stands at 100 and expression at 127.
+        // Volume stands at 100 and expression at 127.
         f.SendShort(0, Msg(0x90, 60, 127));
         int unsaid = part.Level;
 
@@ -1102,6 +1102,28 @@ public class PanelTrackingTests
         f.SendShort(0, Msg(0xB0, 11, 127));
         Assert.Equal(unsaid, part.Level);
         Assert.NotEqual(127, unsaid);
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(11)]
+    public void AControlTheSongSendsAsZeroIsSilence(int controller)
+    {
+        EmulationFilter f = Build();
+        DisplayPart part = f.Panel.Part(1, 4);
+
+        f.SendShort(1, Msg(0x94, 60, 127));
+        f.SendShort(1, Msg(0xB4, controller, 0));
+        Assert.Equal(0, f.Panel.LevelOf(part));
+
+        f.SendShort(1, Msg(0xB4, controller, 100));
+        Assert.InRange(f.Panel.LevelOf(part), 1, 127);
+
+        // A reset leaves it unsaid again.
+        f.SendShort(1, Msg(0xB4, controller, 0));
+        f.Panel.Reset();
+        f.SendShort(1, Msg(0x94, 60, 127));
+        Assert.InRange(f.Panel.LevelOf(part), 1, 127);
     }
 
     [Fact]
