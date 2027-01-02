@@ -110,7 +110,7 @@ public class NeedleMeterTests
         panel.Track(0, 0x7F3C90);
         part.TakeStruck();
         panel.Track(0, 0x204090);
-        Assert.InRange(part.TakeStruck(), 1, loud / 4);
+        Assert.InRange(part.TakeStruck(), 1, loud / 3);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class NeedleMeterTests
 
         row.Volume = 50;
         for (int i = 0; i < 200; i++) row.MoveNeedle(Tick);
-        Assert.Equal(song / 4, row.Needle, 0.5);
+        Assert.Equal(song / 2, row.Needle, 0.5);
 
         row.FollowSong();
         panel.Track(0, 0x0007B0);

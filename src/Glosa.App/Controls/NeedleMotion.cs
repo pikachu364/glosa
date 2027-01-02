@@ -6,7 +6,7 @@ namespace Glosa.App.Controls;
 /// </summary>
 /// <remarks>
 /// It says what the display's level meter does (<see cref="Glosa.App.Controls.LcdPanel"/>), so
-/// that the two agree, only smoothly and with notes too short for the other to show.
+/// that the two agree, only smoothly.
 /// </remarks>
 public sealed class NeedleMotion
 {

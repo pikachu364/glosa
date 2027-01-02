@@ -137,8 +137,8 @@ public sealed class DisplayPart
     /// <summary>The same for expression, which GM leaves wide open.</summary>
     private const int DefaultExpression = 127;
 
-    /// <summary>127 to the fifth: what the three squared terms divide by to land back in range.</summary>
-    private const long FullScale = 127L * 127 * 127 * 127 * 127;
+    /// <summary>127 squared: what the three terms divide by to land back in range.</summary>
+    private const long FullScale = 127L * 127;
 
     /// <summary>
     /// How loudly the part is playing, 0 to 127.
@@ -148,11 +148,9 @@ public sealed class DisplayPart
     /// a note and the sound. Nothing here decays: a part has no envelope to read, so this
     /// is what the song is asking for rather than what the module makes of it.
     ///
-    /// All three terms are squared. GM defines CC7 as <c>40·log10(v/127)</c> dB, which is
-    /// <c>(v/127)²</c> in amplitude, and expression multiplies the same way; velocity is
-    /// patch business rather than spec, but a square is close to what most of them do.
-    /// Read linearly instead, a part playing at middling settings meters about twice as
-    /// high as the module's own display shows it.
+    /// The three are multiplied as they stand, which is how high emulations of the MU2000 and
+    /// the SC-8850 have their own meters. In decibels each would count twice over
+    /// (<c>40·log10(v/127)</c>), and a part at middling settings would hardly leave the floor.
     ///
     /// For a control the song has not sent, what a reset would have left there stands in.
     /// Taking it as silence would black out every file that never sends volume; taking it as
@@ -182,8 +180,7 @@ public sealed class DisplayPart
     {
         long expression = _expressionSet ? Expression : DefaultExpression;
 
-        long amplitude = (long)velocity * velocity * volume * volume * expression * expression;
-        return (int)((amplitude + FullScale - 1) / FullScale);
+        return (int)((velocity * volume * expression + FullScale - 1) / FullScale);
     }
 
     /// <summary>
@@ -210,16 +207,37 @@ public sealed class DisplayPart
     /// <summary>Incremented whenever <see cref="ShownNotes"/> changes.</summary>
     public int ShownRevision { get; private set; }
 
-    /// <summary>The velocity of the loudest note held or still shown, or zero.</summary>
-    internal int LoudestShown
+    /// <summary>
+    /// How long a drum is shown at its full level after it is let go, and how long a level takes
+    /// to come down the whole scale: a drum's, and any other part's. In milliseconds.
+    /// </summary>
+    /// <remarks>
+    /// A drum sounds on whatever becomes of its key, so its bar stays up through a beat and dips
+    /// where there is a gap. Set by eye to emulations of the MU2000 and the SC-8850.
+    /// </remarks>
+    private const int DrumHoldMs = 180, DrumFallMs = 350, FallMs = 150;
+
+    /// <summary>The velocity the level goes by once notes are let go, on its way down.</summary>
+    private double _ring;
+
+    private int _ringHoldMs;
+
+    /// <summary>The velocity of the loudest note held or still dying away, or zero.</summary>
+    internal int LoudestShown => Math.Max(Loudest, (int)Math.Ceiling(_ring));
+
+    /// <param name="loudest">The velocity of the loudest note held, or struck since the last time.</param>
+    private void Ring(int loudest, int elapsedMs)
     {
-        get
+        if (loudest >= _ring)
         {
-            int loudest = Loudest;
-            for (int note = 0; note < _shownMs.Length; note++)
-                if (_shownMs[note] > 0 && NoteVelocity[note] > loudest) loudest = NoteVelocity[note];
-            return loudest;
+            _ring = loudest;
+            _ringHoldMs = Rhythm ? DrumHoldMs : 0;
+            return;
         }
+
+        int falling = Math.Max(0, elapsedMs - _ringHoldMs);
+        _ringHoldMs = Math.Max(0, _ringHoldMs - elapsedMs);
+        _ring = Math.Max(loudest, _ring - 127.0 * falling / (Rhythm ? DrumFallMs : FallMs));
     }
 
     /// <summary>Brings <see cref="ShownNotes"/> up to date. Returns whether they changed.</summary>
@@ -227,11 +245,13 @@ public sealed class DisplayPart
     internal bool ShowKeys(int elapsedMs)
     {
         bool changed = false;
+        int loudest = Loudest;
         for (int note = 0; note < Notes.Length; note++)
         {
             if (_hit[note])
             {
                 _hit[note] = false;
+                loudest = Math.Max(loudest, NoteVelocity[note]);
                 _shownMs[note] = ShownAtLeastMs;
             }
             else if (_shownMs[note] > 0)
@@ -244,6 +264,7 @@ public sealed class DisplayPart
             ShownNotes[note] = shown;
             changed = true;
         }
+        Ring(loudest, elapsedMs);
         if (changed) ShownRevision++;
         return changed;
     }
@@ -310,6 +331,7 @@ public sealed class DisplayPart
         _struck = 0;
         Array.Clear(_hit);
         Array.Clear(_shownMs);
+        _ring = _ringHoldMs = 0;
         Array.Clear(Notes);
         Array.Clear(NoteVelocity);
     }
@@ -543,8 +565,7 @@ public sealed class PanelState
     /// </summary>
     /// <remarks>
     /// <see cref="DisplayPart.Level"/> is the part on its own; this is the part as the
-    /// module's own meter would show it. Squared like the rest of the chain, for the same
-    /// reason: the knob is a volume control, and those are defined in decibels.
+    /// module's own meter would show it. Multiplied in like the rest of the chain.
     /// </remarks>
     public int LevelOf(DisplayPart part) => UnderMaster(part.LevelAt(part.LoudestShown, VolumeOf(part)));
 
@@ -558,7 +579,7 @@ public sealed class PanelState
             : part.VolumeInForce;
 
     /// <summary><see cref="LevelOf"/>, were the part's volume at the top.</summary>
-    public int FullLevelOf(DisplayPart part) => FullLevel(part, part.Loudest);
+    public int FullLevelOf(DisplayPart part) => FullLevel(part, part.LoudestShown);
 
     private int FullLevel(DisplayPart part, int velocity) => UnderMaster(part.LevelAt(velocity, 127));
 
@@ -567,8 +588,7 @@ public sealed class PanelState
         if (level <= 0 || MasterVolume >= FullVolume) return level;
         if (MasterVolume <= 0) return 0;
 
-        long scaled = (long)level * MasterVolume * MasterVolume;
-        return (int)((scaled + FullVolume * FullVolume - 1) / (FullVolume * FullVolume));
+        return (level * MasterVolume + FullVolume - 1) / FullVolume;
     }
 
     public void Invalidate() => Revision++;

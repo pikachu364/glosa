@@ -296,7 +296,7 @@ public class PartVolumesTests
 
         _volumes.Fix(0, 0, false, 127);
         Set(0, 0, 64);
-        Assert.InRange(panel.LevelOf(panel.Part(0, 0)), full / 5, full / 3);
+        Assert.InRange(panel.LevelOf(panel.Part(0, 0)), full * 2 / 5, full * 3 / 5);
 
         _volumes.Release(0, 0);
         Assert.Equal(full, panel.LevelOf(panel.Part(0, 0)));
