@@ -1068,7 +1068,7 @@ public class PanelTrackingTests
     }
 
     [Fact]
-    public void TheLevelFollowsTheSquareLawTheControlsAreDefinedIn()
+    public void VolumeAndExpressionTakeOffTheLevelInProportion()
     {
         EmulationFilter f = Build();
         DisplayPart part = f.Panel.Part(0, 0);
@@ -1077,15 +1077,14 @@ public class PanelTrackingTests
         f.SendShort(0, Msg(0x90, 60, 127));
         Assert.Equal(127, part.Level);
 
-        // Half volume takes three quarters off, not a half: CC7 is 40*log10(v/127) dB,
-        // which is (v/127) squared in amplitude.
+        // Half volume takes half off, as the modules' own meters have it.
         f.SendShort(0, Msg(0xB0, 7, 64));
-        Assert.Equal(33, part.Level);           // 127 * (64/127)^2, rounded up
+        Assert.Equal(64, part.Level);
 
         // Expression multiplies the same way.
         f.SendShort(0, Msg(0xB0, 7, 127));
         f.SendShort(0, Msg(0xB0, 11, 64));
-        Assert.Equal(33, part.Level);
+        Assert.Equal(64, part.Level);
     }
 
     [Fact]
@@ -1146,6 +1145,34 @@ public class PanelTrackingTests
         Assert.Equal(1, part.ShownNotes[36]);
         f.Panel.Advance(33);
         Assert.Equal((0, drawn + 2), (part.ShownNotes[36], part.ShownRevision));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 160)]
+    [InlineData(9, 150, 600)]
+    public void ALevelComesDownWithoutDroppingADrumsLater(int channel, int still, int gone)
+    {
+        EmulationFilter f = Build();
+        DisplayPart part = f.Panel.Part(0, channel);
+        f.SendShort(0, Msg(0x90 | channel, 36, 100));
+        f.Panel.Advance(10);
+        int full = f.Panel.LevelOf(part), last = full;
+        f.SendShort(0, Msg(0x80 | channel, 36, 0));
+
+        for (int ms = 10; ms <= gone; ms += 10)
+        {
+            f.Panel.Advance(10);
+            int now = f.Panel.LevelOf(part);
+            Assert.InRange(last - now, 0, full / 8);
+            if (ms <= still) Assert.Equal(full, now);
+            last = now;
+        }
+        Assert.Equal(0, last);
+
+        // A reset does not leave it hanging.
+        f.SendShort(0, Msg(0x90 | channel, 36, 100));
+        f.Panel.Advance(10);
+        f.Panel.Reset();
         Assert.Equal(0, f.Panel.LevelOf(part));
     }
 
@@ -1181,11 +1208,10 @@ public class PanelTrackingTests
         f.SendShort(0, Msg(0x90, 60, 127));
         Assert.Equal(127, f.Panel.LevelOf(part));
 
-        // Half the master takes three quarters off, the same square law the part's own
-        // controls follow: it is a volume knob, and those are defined in decibels.
+        // Half the master takes half off, as the part's own controls do.
         f.SendLong(0, [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0x40, 0xF7]);
         Assert.Equal(64, f.Panel.MasterVolume);
-        Assert.Equal(33, f.Panel.LevelOf(part));
+        Assert.Equal(64, f.Panel.LevelOf(part));
 
         // The part has not changed; only what comes out of the module past it.
         Assert.Equal(127, part.Level);
@@ -1331,7 +1357,7 @@ public class PanelTrackingTests
         f.SendShort(0, Msg(0x90, 60, 127));
         f.Panel.Advance(33);
 
-        Assert.Equal(33, part.Peak);
+        Assert.Equal(64, part.Peak);
     }
 
     [Fact]
@@ -1356,8 +1382,8 @@ public class PanelTrackingTests
         f.SendShort(0, Msg(0xB0, 11, 127));
     }
 
-    /// <summary>What <see cref="Wide"/> makes of a velocity: squared, rounded up.</summary>
-    private static int Level(int velocity) => (velocity * velocity + 126) / 127;
+    /// <summary>What <see cref="Wide"/> makes of a velocity: the same.</summary>
+    private static int Level(int velocity) => velocity;
 
     [Fact]
     public void ThePeakGoesUpAtOnceAndComesDownSlowly()

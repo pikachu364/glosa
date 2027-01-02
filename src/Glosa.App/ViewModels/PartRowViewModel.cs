@@ -140,7 +140,7 @@ public sealed partial class PartRowViewModel : ViewModelBase
     public void MoveNeedle(int elapsedMs)
     {
         double volume = Whole(VolumeHeld ? Volume : _part.VolumeInForce) / 127.0;
-        double At(int level) => level * volume * volume;
+        double At(int level) => level * volume;
         Needle = _motion.Move(At(_part.TakeStruck()), At(_panel.FullLevelOf(_part)), elapsedMs);
     }
 
