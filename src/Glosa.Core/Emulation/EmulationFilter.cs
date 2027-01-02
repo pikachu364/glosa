@@ -21,8 +21,8 @@ public sealed class EmulationFilter : IEventSink, Glosa.Core.Playback.IPlaybackR
     {
         Settings = settings;
         Patches = patches;
-        Panel = panel ?? new PanelState(settings.DrumTrack);
         Volumes = volumes ?? new PartVolumes();
+        Panel = panel ?? new PanelState(settings.DrumTrack) { Volumes = Volumes };
         _output = new ToneTracker(output, Panel, (byte)settings.MapSelect, tones);
         Parts = new PartStateTable(settings.DrumTrack);
         _sysEx = new SysExInterpreter(this);

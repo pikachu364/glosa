@@ -274,6 +274,45 @@ public class PartVolumesTests
         }
     }
 
+    [Fact]
+    public void TheLevelMeterGoesByTheVolumeSetByHand()
+    {
+        PanelState panel = _filter.Panel;
+        _filter.SendShort(0, Volume(0, 127));
+        _filter.SendShort(0, Volume(1, 127));
+        _filter.SendShort(0, Note(0));
+        _filter.SendShort(0, Note(1));
+        int full = panel.LevelOf(panel.Part(0, 0));
+        panel.Advance(10);
+        int drawn = panel.Revision;
+
+        // Silent and fixed, whatever the song sends; and drawn again, its mark still holding.
+        Set(0, 0, 0);
+        _volumes.Fix(0, 0, true, panel.VolumeOn(0, 0));
+        _filter.SendShort(0, Volume(0, 127));
+        Assert.Equal((0, full), (panel.LevelOf(panel.Part(0, 0)), panel.LevelOf(panel.Part(0, 1))));
+        panel.Advance(10);
+        Assert.NotEqual(drawn, panel.Revision);
+
+        _volumes.Fix(0, 0, false, 127);
+        Set(0, 0, 64);
+        Assert.InRange(panel.LevelOf(panel.Part(0, 0)), full / 5, full / 3);
+
+        _volumes.Release(0, 0);
+        Assert.Equal(full, panel.LevelOf(panel.Part(0, 0)));
+    }
+
+    [Fact]
+    public void TheLevelMeterOfAPartOnAnotherChannelGoesByTheVolumeSetThere()
+    {
+        _filter.Panel.PartReceive[17] = 3;
+        _filter.SendShort(0, Note(3));
+        DisplayPart part = _filter.Panel.Part(1, 1);
+        Assert.True(_filter.Panel.LevelOf(part) > 0);
+        Set(0, 3, 0);
+        Assert.Equal(0, _filter.Panel.LevelOf(part));
+    }
+
     private PartRowViewModel Row(int port, int channel)
         => new(port, channel, _filter.Panel, _volumes, _filter.Tones);
 
