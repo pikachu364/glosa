@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private static readonly (string Key, string Title, Size Size, Func<Control> Build)[] Panes =
     [
         ("monitor", Strings.PaneMonitor, new Size(705, 507), () => new MonitorView()),
+        ("score", Strings.PaneScore, new Size(900, 460), () => new ScoreView()),
         ("wrd", Strings.PaneWrd, new Size(652, 412), () => new WrdView()),
         ("document", Strings.PaneDocument, new Size(660, 560), () => new DocumentView()),
         ("debug", Strings.PaneDebug, new Size(660, 440), () => new DebugView()),
@@ -164,6 +165,7 @@ public partial class MainWindow : Window
             Control made = pane switch
             {
                 MainPane.Monitor => new MonitorView { Margin = new Thickness(0, 4, 0, 0) },
+                MainPane.Score => new ScoreView { Margin = new Thickness(0, 4, 0, 0) },
                 MainPane.Karaoke => new WrdView(),
                 _ => new DocumentView { Margin = new Thickness(0, 4, 0, 0) },
             };
@@ -312,6 +314,8 @@ public partial class MainWindow : Window
     private async void OnOpenAbout(object? sender, RoutedEventArgs e) => await new AboutWindow().ShowDialog(this);
 
     private void OnOpenMonitor(object? sender, RoutedEventArgs e) => OpenPane("monitor");
+
+    private void OnOpenScore(object? sender, RoutedEventArgs e) => OpenPane("score");
 
     private void OnOpenWrd(object? sender, RoutedEventArgs e) => OpenPane("wrd");
 

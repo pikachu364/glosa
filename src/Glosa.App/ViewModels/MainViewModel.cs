@@ -12,6 +12,7 @@ using Glosa.Core.Emulation;
 using Glosa.Core.Playback;
 using Glosa.Core.Smf;
 using Glosa.Core.Text;
+using Glosa.Core.Notation;
 using Glosa.Core.Wrd;
 using Glosa.Midi;
 #if BRACK
@@ -751,6 +752,48 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Whether the song has neither words nor pictures.</summary>
     public bool NothingToShow => WrdScreen is null && Lyrics is null;
 
+    /// <summary>The song as sheet music; null when there is none to be made of it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScoreHint))]
+    public partial SongScore? Score { get; set; }
+
+    /// <summary>The parts of <see cref="Score"/>, to choose which are shown.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ScorePartChoice> ScoreParts { get; set; } = [];
+
+    /// <summary>The parts of <see cref="Score"/> that are shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScoreHint))]
+    public partial IReadOnlyList<ScorePart> ScoreShown { get; set; } = [];
+
+    /// <summary>Where the song is, for the sheet music; below zero when stopped.</summary>
+    [ObservableProperty]
+    public partial long ScoreTimeUs { get; set; } = -1;
+
+    /// <summary>What to say where the sheet music would be, when there is none.</summary>
+    public string ScoreHint => Score is null ? Strings.ScoreNothing
+        : ScoreShown.Count == 0 ? Strings.ScoreNoParts : string.Empty;
+
+    /// <summary>How many parts are shown until others are chosen.</summary>
+    private const int ScorePartsAtFirst = 3;
+
+    private string? _scorePath;
+
+    /// <summary>Shows a song's sheet music. The parts chosen stay when it is the same song again.</summary>
+    private void ShowScore(string path, SongScore? score)
+    {
+        HashSet<int>? kept = path == _scorePath && ScoreParts.Count > 0
+            ? [.. ScoreParts.Where(p => p.IsShown).Select(p => p.Part.Port * 16 + p.Part.Channel)] : null;
+        _scorePath = path;
+        ScoreParts = [.. (score?.Parts ?? []).Select((part, i) => new ScorePartChoice(
+            part, kept?.Contains(part.Port * 16 + part.Channel) ?? i < ScorePartsAtFirst, ChooseScoreParts))];
+        Score = score;
+        ChooseScoreParts();
+    }
+
+    private void ChooseScoreParts()
+        => ScoreShown = [.. ScoreParts.Where(p => p is { IsShown: true, IsMelodic: true }).Select(p => p.Part)];
+
     /// <summary>The documents that came with the song, the one to read first at the top.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDocument))]
@@ -986,7 +1029,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>What the classic layout shows above its bottom strip.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsList), nameof(ShowsMonitor), nameof(ShowsKaraoke), nameof(ShowsDocument))]
+    [NotifyPropertyChangedFor(nameof(ShowsList), nameof(ShowsMonitor), nameof(ShowsScore), nameof(ShowsKaraoke), nameof(ShowsDocument))]
     public partial MainPane MainPane { get; set; }
 
     /// <summary>One for each button that chooses the pane; letting go of one chooses nothing.</summary>
@@ -994,6 +1037,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <inheritdoc cref="ShowsList"/>
     public bool ShowsMonitor { get => MainPane == MainPane.Monitor; set => Choose(MainPane.Monitor, value); }
+
+    /// <inheritdoc cref="ShowsList"/>
+    public bool ShowsScore { get => MainPane == MainPane.Score; set => Choose(MainPane.Score, value); }
 
     /// <inheritdoc cref="ShowsList"/>
     public bool ShowsKaraoke { get => MainPane == MainPane.Karaoke; set => Choose(MainPane.Karaoke, value); }
@@ -1993,6 +2039,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SongLyrics? lyrics = wrd is { HasScript: true } ? null : SongLyrics.Read(sequence);
 
         var bars = new BarMap(sequence);
+        SongScore? score = SongScore.Read(sequence, bars);
         int gmLevel = GmLevel.Of(sequence);
         string format = FormatOf(item.Path, sequence.Format);
 
@@ -2015,6 +2062,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Documents = documents;
             SelectedDocument = documents.FirstOrDefault();
             _bars = bars;
+            ShowScore(item.Path, score);
             _gmLevel = gmLevel;
             FormatText = format;
             foreach (string problem in wrdProblems) Note(string.Format(Strings.NoteWrdProblem, problem));
@@ -3004,6 +3052,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             WrdRevision = wrd.Screen.Revision;
         }
         if (!stopped && Lyrics is { } lyrics) LyricsSung = lyrics.SungAt(_player.Sequencer.PositionUs);
+        ScoreTimeUs = stopped ? -1 : _player.Sequencer.PositionUs;
         if (IsClassic) ShowPlace(stopped);
 
         // Read off the clock rather than pushed from the sequencer: the state can change
@@ -3026,6 +3075,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Chord = ChordName.Detect(Panel.MelodicNotes);
         SoundingNotes = Panel.SoundingNotes;
         foreach (PartRowViewModel row in Parts) row.Refresh();
+        foreach (ScorePartChoice choice in ScoreParts)
+            if (choice.Part.Port * 16 + choice.Part.Channel is var at && at < Parts.Count) choice.Refresh(Parts[at]);
     }
 
     private int _tick;

@@ -419,6 +419,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="MainPaneMonitor" xml:space="preserve">
     <value>Monitor</value>
   </data>
+  <data name="MainPaneScore" xml:space="preserve">
+    <value>Score</value>
+  </data>
   <data name="MenuAbout" xml:space="preserve">
     <value>About Glosa...</value>
   </data>
@@ -478,6 +481,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="MenuRepeat" xml:space="preserve">
     <value>Repeat</value>
+  </data>
+  <data name="MenuScore" xml:space="preserve">
+    <value>Score...</value>
   </data>
   <data name="MenuSettings" xml:space="preserve">
     <value>_Settings</value>
@@ -758,6 +764,9 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   <data name="PaneMonitor" xml:space="preserve">
     <value>Monitor</value>
   </data>
+  <data name="PaneScore" xml:space="preserve">
+    <value>Score</value>
+  </data>
   <data name="PaneWrd" xml:space="preserve">
     <value>Words and Pictures</value>
   </data>
@@ -967,6 +976,15 @@ Fix or delete define.override.yaml, and restart Glosa.</value>
   </data>
   <data name="SavePlaylist" xml:space="preserve">
     <value>Save Playlist</value>
+  </data>
+  <data name="ScoreNoParts" xml:space="preserve">
+    <value>Choose the parts to show with the buttons above.</value>
+  </data>
+  <data name="ScoreNothing" xml:space="preserve">
+    <value>Shows the song being played as sheet music.</value>
+  </data>
+  <data name="ScorePartTip" xml:space="preserve">
+    <value>Shows or hides the part</value>
   </data>
   <data name="SettingsAllSoundOff" xml:space="preserve">
     <value>Send All Sound Off on stop</value>

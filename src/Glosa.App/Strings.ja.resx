@@ -416,6 +416,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="MainPaneMonitor" xml:space="preserve">
     <value>演奏モニタ</value>
   </data>
+  <data name="MainPaneScore" xml:space="preserve">
+    <value>楽譜</value>
+  </data>
   <data name="MenuAbout" xml:space="preserve">
     <value>バージョン情報...</value>
   </data>
@@ -475,6 +478,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="MenuRepeat" xml:space="preserve">
     <value>リピート</value>
+  </data>
+  <data name="MenuScore" xml:space="preserve">
+    <value>楽譜...</value>
   </data>
   <data name="MenuSettings" xml:space="preserve">
     <value>設定(_S)</value>
@@ -755,6 +761,9 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   <data name="PaneMonitor" xml:space="preserve">
     <value>演奏モニタ</value>
   </data>
+  <data name="PaneScore" xml:space="preserve">
+    <value>楽譜</value>
+  </data>
   <data name="PaneWrd" xml:space="preserve">
     <value>歌詞と画像</value>
   </data>
@@ -964,6 +973,15 @@ define.override.yaml を修正するか削除して Glosa を起動し直して�
   </data>
   <data name="SavePlaylist" xml:space="preserve">
     <value>プレイリストを保存</value>
+  </data>
+  <data name="ScoreNoParts" xml:space="preserve">
+    <value>上のボタンで、表示するパートを選んでください。</value>
+  </data>
+  <data name="ScoreNothing" xml:space="preserve">
+    <value>曲を演奏すると、ここに楽譜を表示します。</value>
+  </data>
+  <data name="ScorePartTip" xml:space="preserve">
+    <value>このパートの表示・非表示</value>
   </data>
   <data name="SettingsAllSoundOff" xml:space="preserve">
     <value>停止時にオールサウンドオフを送る</value>

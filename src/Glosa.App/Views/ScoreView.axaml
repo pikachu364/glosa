@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Glosa.App"
+             xmlns:vm="using:Glosa.App.ViewModels"
+             xmlns:c="using:Glosa.App.Controls"
+             x:Class="Glosa.App.Views.ScoreView"
+             x:DataType="vm:MainViewModel">
+    <DockPanel>
+        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding ScoreParts}" Margin="2,2,2,4">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ScorePartChoice">
+                    <ToggleButton IsChecked="{Binding IsShown, Mode=TwoWay}" IsVisible="{Binding IsMelodic}"
+                                  Padding="8,2" Margin="0,0,4,4" ToolTip.Tip="{x:Static l:Strings.ScorePartTip}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="{Binding Label}" />
+                            <TextBlock Text="{Binding Tone}" MaxWidth="110" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </ToggleButton>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Panel>
+            <ScrollViewer Name="Scroll">
+                <c:ScorePanel Score="{Binding Score}" Parts="{Binding ScoreShown}" TimeUs="{Binding ScoreTimeUs}"
+                              Room="{Binding #Scroll.Viewport.Height}"
+                              Ink="{DynamicResource TextControlForeground}" Accent="{DynamicResource AppAccentBrush}"
+                              AutomationProperties.Name="{x:Static l:Strings.PaneScore}" />
+            </ScrollViewer>
+            <TextBlock Text="{Binding ScoreHint}" Opacity="0.6" TextWrapping="Wrap" TextAlignment="Center" Margin="16"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+        </Panel>
+    </DockPanel>
+</UserControl>
