@@ -3013,8 +3013,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IsPlaying = state == PlaybackState.Playing;
         IsPaused = state == PlaybackState.Paused;
 
-        // At the full rate, unlike the rest of the monitor: a needle is all movement.
-        foreach (PartRowViewModel row in Parts) row.MoveNeedle(elapsed);
+        // At the full rate, unlike the rest of the monitor: these are all movement.
+        foreach (PartRowViewModel row in Parts)
+        {
+            row.MoveNeedle(elapsed);
+            row.MoveKeys();
+        }
 
         // The monitor carries far more rows than the display, and a meter does not need
         // every frame, so it runs at a third of the rate.

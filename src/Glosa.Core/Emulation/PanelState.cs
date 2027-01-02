@@ -186,6 +186,71 @@ public sealed class DisplayPart
         return (int)((amplitude + FullScale - 1) / FullScale);
     }
 
+    /// <summary>
+    /// The least a key struck stays down on the display, in milliseconds: two or three looks at
+    /// it. Short enough that a key struck again at once is seen to come up in between.
+    /// </summary>
+    public const int ShownAtLeastMs = 60;
+
+    /// <summary>The keys struck since the last <see cref="ShowKeys"/>.</summary>
+    private readonly bool[] _hit = new bool[128];
+
+    /// <summary>How much longer each key stays down on the display, let go of or not.</summary>
+    private readonly int[] _shownMs = new int[128];
+
+    /// <summary>
+    /// <see cref="Notes"/> as the display shows them, as of the last <see cref="PanelState.Advance"/>.
+    /// </summary>
+    /// <remarks>
+    /// A drum is often written as a note of a few milliseconds, struck and let go between two
+    /// looks at the display: such a key stays down for <see cref="ShownAtLeastMs"/>.
+    /// </remarks>
+    public byte[] ShownNotes { get; } = new byte[128];
+
+    /// <summary>Incremented whenever <see cref="ShownNotes"/> changes.</summary>
+    public int ShownRevision { get; private set; }
+
+    /// <summary>The velocity of the loudest note held or still shown, or zero.</summary>
+    internal int LoudestShown
+    {
+        get
+        {
+            int loudest = Loudest;
+            for (int note = 0; note < _shownMs.Length; note++)
+                if (_shownMs[note] > 0 && NoteVelocity[note] > loudest) loudest = NoteVelocity[note];
+            return loudest;
+        }
+    }
+
+    /// <summary>Brings <see cref="ShownNotes"/> up to date. Returns whether they changed.</summary>
+    /// <remarks>On the UI thread while the player's strikes, so a strike may at worst be missed.</remarks>
+    internal bool ShowKeys(int elapsedMs)
+    {
+        bool changed = false;
+        for (int note = 0; note < Notes.Length; note++)
+        {
+            if (_hit[note])
+            {
+                _hit[note] = false;
+                _shownMs[note] = ShownAtLeastMs;
+            }
+            else if (_shownMs[note] > 0)
+            {
+                _shownMs[note] = Math.Max(0, _shownMs[note] - elapsedMs);
+            }
+
+            byte shown = Notes[note] != 0 ? Notes[note] : _shownMs[note] > 0 ? (byte)1 : (byte)0;
+            if (ShownNotes[note] == shown) continue;
+            ShownNotes[note] = shown;
+            changed = true;
+        }
+        if (changed) ShownRevision++;
+        return changed;
+    }
+
+    /// <summary>A key going down, for the display not to miss.</summary>
+    internal void Hit(int note) => _hit[note] = true;
+
     private int _struck;
 
     /// <summary>Notes that a note was struck at <paramref name="level"/>.</summary>
@@ -243,6 +308,8 @@ public sealed class DisplayPart
         NotesPlayed = Sounding = 0;
         Peak = PeakHoldMs = 0;
         _struck = 0;
+        Array.Clear(_hit);
+        Array.Clear(_shownMs);
         Array.Clear(Notes);
         Array.Clear(NoteVelocity);
     }
@@ -479,7 +546,7 @@ public sealed class PanelState
     /// module's own meter would show it. Squared like the rest of the chain, for the same
     /// reason: the knob is a volume control, and those are defined in decibels.
     /// </remarks>
-    public int LevelOf(DisplayPart part) => UnderMaster(part.LevelAt(part.Loudest, VolumeOf(part)));
+    public int LevelOf(DisplayPart part) => UnderMaster(part.LevelAt(part.LoudestShown, VolumeOf(part)));
 
     /// <summary>The volumes set by hand, which the module has in place of the song's.</summary>
     internal PartVolumes? Volumes { get; init; }
@@ -583,6 +650,8 @@ public sealed class PanelState
         {
             foreach (DisplayPart part in port)
             {
+                // First, for the level to go by.
+                if (part.ShowKeys(elapsedMs)) moved = true;
                 int level = LevelOf(part);
                 int was = part.Peak;
                 // A volume set by hand moves it with no message from the song.
@@ -832,6 +901,7 @@ public sealed class PanelState
                 if (!part.Rhythm) MelodicNotes[note]++;
                 part.NotesPlayed++;
                 part.Strike(FullLevel(part, data2));
+                part.Hit(note);
                 part.Sounding++;
                 break;
 

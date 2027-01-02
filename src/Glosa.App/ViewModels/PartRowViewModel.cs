@@ -35,7 +35,7 @@ public sealed partial class PartRowViewModel : ViewModelBase
 
     public static string PortLetter(int port) => ((char)('A' + port)).ToString();
 
-    public byte[] Notes => _part.Notes;
+    public byte[] Notes => _part.ShownNotes;
 
     public byte[] Velocity => _part.NoteVelocity;
 
@@ -142,6 +142,16 @@ public sealed partial class PartRowViewModel : ViewModelBase
         double volume = Whole(VolumeHeld ? Volume : _part.VolumeInForce) / 127.0;
         double At(int level) => level * volume * volume;
         Needle = _motion.Move(At(_part.TakeStruck()), At(_panel.FullLevelOf(_part)), elapsedMs);
+    }
+
+    private int _keysShown;
+
+    /// <summary>Has the keyboard drawn again if a key on it has moved.</summary>
+    public void MoveKeys()
+    {
+        if (_keysShown == _part.ShownRevision) return;
+        _keysShown = _part.ShownRevision;
+        Revision++;
     }
 
     private static int Whole(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
