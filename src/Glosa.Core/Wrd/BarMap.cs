@@ -107,6 +107,28 @@ public sealed class BarMap
     {
         if (_timed) return null;
 
+        (double exact, double stepUs) = ExactStepAt(timeUs);
+        long step = (long)exact;
+        Stretch at = StretchAt(step);
+        long into = (step - at.Step) % at.Length;
+        return new SongPlace(60_000_000.0 / (stepUs * StepsPerQuarter), BarAt(step),
+                             (int)(into * at.Beats / at.Length) + 1, at.Beats);
+    }
+
+    /// <summary>The step a time falls at, between two of them as often as not.</summary>
+    public double StepAt(long timeUs) => ExactStepAt(timeUs).Step;
+
+    /// <summary>How many steps a bar is long, and how many beats it has.</summary>
+    public (int Length, int Beats) MeterOf(int bar)
+    {
+        Stretch at = _stretches[0];
+        foreach (Stretch s in _stretches)
+            if (s.Bar <= bar) at = s;
+        return (at.Length, at.Beats);
+    }
+
+    private (double Step, double StepUs) ExactStepAt(long timeUs)
+    {
         int low = 0, high = _tempos.Count - 1;
         while (low < high)
         {
@@ -118,11 +140,7 @@ public sealed class BarMap
 
         // Event times are cut to whole microseconds; the one added keeps a beat that falls
         // between two from being counted late.
-        long step = (long)(from + (timeUs + 1 - fromUs) / stepUs);
-        Stretch at = StretchAt(step);
-        long into = (step - at.Step) % at.Length;
-        return new SongPlace(60_000_000.0 / (stepUs * StepsPerQuarter), BarAt(step),
-                             (int)(into * at.Beats / at.Length) + 1, at.Beats);
+        return (from + (timeUs + 1 - fromUs) / stepUs, stepUs);
     }
 
     public long TimeOf(long step)

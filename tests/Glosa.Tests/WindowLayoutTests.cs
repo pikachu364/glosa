@@ -42,6 +42,8 @@ public class WindowLayoutTests : ConfigFolder
         model.WindowLayout = WindowLayout.Classic;
         Assert.Equal([typeof(MonitorView)], Shown(window));
 
+        model.ShowsScore = true;
+        Assert.Equal([typeof(ScoreView)], Shown(window));
         model.ShowsKaraoke = true;
         Assert.Equal([typeof(WrdView)], Shown(window));
         model.ShowsDocument = true;

@@ -1191,6 +1191,15 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Score.
+        /// </summary>
+        public static string MainPaneScore {
+            get {
+                return ResourceManager.GetString("MainPaneScore", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to About Glosa....
         /// </summary>
         public static string MenuAbout {
@@ -1367,6 +1376,15 @@ namespace Glosa.App {
         public static string MenuRepeat {
             get {
                 return ResourceManager.GetString("MenuRepeat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Score....
+        /// </summary>
+        public static string MenuScore {
+            get {
+                return ResourceManager.GetString("MenuScore", resourceCulture);
             }
         }
         
@@ -2208,6 +2226,15 @@ namespace Glosa.App {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Score.
+        /// </summary>
+        public static string PaneScore {
+            get {
+                return ResourceManager.GetString("PaneScore", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Words and Pictures.
         /// </summary>
         public static string PaneWrd {
@@ -2834,6 +2861,33 @@ namespace Glosa.App {
         public static string SavePlaylist {
             get {
                 return ResourceManager.GetString("SavePlaylist", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Choose the parts to show with the buttons above..
+        /// </summary>
+        public static string ScoreNoParts {
+            get {
+                return ResourceManager.GetString("ScoreNoParts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shows the song being played as sheet music..
+        /// </summary>
+        public static string ScoreNothing {
+            get {
+                return ResourceManager.GetString("ScoreNothing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shows or hides the part.
+        /// </summary>
+        public static string ScorePartTip {
+            get {
+                return ResourceManager.GetString("ScorePartTip", resourceCulture);
             }
         }
         

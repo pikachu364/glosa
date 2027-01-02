@@ -114,6 +114,8 @@
                     <RadioButton Theme="{StaticResource {x:Type ToggleButton}}" GroupName="pane" Padding="7,3"
                                  Content="{x:Static l:Strings.MainPaneMonitor}" IsChecked="{Binding ShowsMonitor, Mode=TwoWay}" />
                     <RadioButton Theme="{StaticResource {x:Type ToggleButton}}" GroupName="pane" Padding="7,3"
+                                 Content="{x:Static l:Strings.MainPaneScore}" IsChecked="{Binding ShowsScore, Mode=TwoWay}" />
+                    <RadioButton Theme="{StaticResource {x:Type ToggleButton}}" GroupName="pane" Padding="7,3"
                                  Content="{x:Static l:Strings.MainPaneKaraoke}" IsChecked="{Binding ShowsKaraoke, Mode=TwoWay}" />
                     <RadioButton Theme="{StaticResource {x:Type ToggleButton}}" GroupName="pane" Padding="7,3"
                                  Content="{x:Static l:Strings.MainPaneDocument}" IsChecked="{Binding ShowsDocument, Mode=TwoWay}" />

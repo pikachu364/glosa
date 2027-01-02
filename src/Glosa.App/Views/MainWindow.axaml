@@ -86,6 +86,7 @@
             <MenuItem Header="{x:Static l:Strings.MenuWindow}">
                 <MenuItem Header="{x:Static l:Strings.MenuMonitor}" Click="OnOpenMonitor"
                           Icon="{StaticResource IconMonitor}" />
+                <MenuItem Header="{x:Static l:Strings.MenuScore}" Click="OnOpenScore" />
                 <MenuItem Header="{x:Static l:Strings.MenuWrd}" Click="OnOpenWrd" />
                 <MenuItem Header="{x:Static l:Strings.MenuDocument}" Click="OnOpenDocument"
                           Icon="{StaticResource IconDefinition}" />

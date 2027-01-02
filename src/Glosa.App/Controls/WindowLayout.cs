@@ -14,4 +14,4 @@ public enum WindowLayout
 }
 
 /// <summary>What the classic layout shows above its bottom strip.</summary>
-public enum MainPane { List, Monitor, Karaoke, Document }
+public enum MainPane { List, Monitor, Score, Karaoke, Document }

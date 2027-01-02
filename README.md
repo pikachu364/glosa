@@ -42,6 +42,7 @@ It also emulates one module on another, using TMIDI Player's definition files.
   When no picture is shown, it becomes a level meter. It comes in three colors: **Standard**, **Orange** and **Green** ([The window](#the-window)).
 - **Two window layouts** — **Window layout** in Preferences switches between the usual **Standard** one and **Classic**, with everything in one window ([The window](#the-window)).
 - **Monitor** — Shows each part's tone name, volume, pan, keyboard and chord name. The volume of each part can be changed. Analog meters can take the place of the keyboards.
+- **Score** — Shows the song being played as sheet music, with the notes that are sounding lit (**Window → Score...**).
 - **Words and pictures** — Shows the lyrics inside a MIDI file, the words of MIMPI's WRD files and pictures in the MAG format as the song plays (**Window → Words and Pictures...**).
   Put a `.wrd` or `.mag` of the song's name in its folder or archive.
 - **Documents** — Shows the documents that come with a song (`.doc`, `.txt`, `.hed` and others; **Window → Documents...**).
@@ -179,6 +180,9 @@ TMIDI definition files are not included with this software. Use one exported fro
   - Click the name of a part's tone to choose another from a list. The list stays open, so you can try one after another by clicking or with the up and down keys. The name is then shown in color, and the part stays on that tone even if the song asks for another. Press **As in the song**, or play another song, to go back. The song's file is not changed.
   - A song with more than 16 parts has buttons, **A**, **B** and so on, at the top. Each goes to the parts of its port.
   - Choose **Analog meters** for **Monitor display** in Preferences to have a meter with a needle and an upright volume slider for each part, in place of its keyboard. The needles are worked out from how hard the notes are struck, the volume and so on; they do not measure the sound the module makes.
+- **Window → Score...** shows the song being played as sheet music.
+  - Choose the parts to show with the buttons at the top. Up to three are shown at first. Drums are left out.
+  - It is made from the pitches and lengths in the MIDI file, so it may be written differently from printed music. Notes are put on the nearest place that can be written, and the key is worked out from the notes when the song does not give one.
 - **Window → Words and Pictures...** shows lyrics and pictures along with the song.
   - The words of a `.wrd` of the song's name are shown if there is one. Otherwise the lyrics inside the song (its lyric events) are, colored as they are sung.
   - A `.mag` of the song's name is shown as a picture.
@@ -192,7 +196,7 @@ TMIDI definition files are not included with this software. Use one exported fro
 Choose **Classic** for **Window layout** in Preferences to have these in one window.
 
 - The LCD panel, what is playing (title, tempo, time, bar, beat, target module and so on) and the transport buttons run along the bottom.
-- The **List**, **Monitor**, **Karaoke** and **Docs** buttons at the bottom right choose what is shown above them.
+- The **List**, **Monitor**, **Score**, **Karaoke** and **Docs** buttons at the bottom right choose what is shown above them.
   Karaoke is the same as Words and Pictures, and Docs the same as Documents.
 - Lamps light for what the song was written for (**XG**, **GS** for the SC-55 and the like, **88**, **88PRO**, **8850**, **GM** or **GM2**) and for what came with it (**WRD**, **LYRIC**, **DOC**).
 - Bars and beats are counted in 4/4 for a song that gives no time signature, and for Recomposer songs.

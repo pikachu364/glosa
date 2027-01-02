@@ -35,6 +35,9 @@ public sealed partial class PartRowViewModel : ViewModelBase
 
     public static string PortLetter(int port) => ((char)('A' + port)).ToString();
 
+    /// <summary>Whether the part is drums.</summary>
+    public bool IsRhythm => _part.Rhythm;
+
     public byte[] Notes => _part.ShownNotes;
 
     public byte[] Velocity => _part.NoteVelocity;
