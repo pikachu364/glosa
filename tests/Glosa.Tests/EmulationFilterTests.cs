@@ -1127,6 +1127,51 @@ public class PanelTrackingTests
     }
 
     [Fact]
+    public void AKeyStruckAndLetGoBetweenTwoLooksIsShown()
+    {
+        EmulationFilter f = Build();
+        DisplayPart part = f.Panel.Part(0, 9);
+        f.Panel.Advance(33);
+        int drawn = part.ShownRevision;
+
+        f.SendShort(0, Msg(0x99, 36, 100));
+        f.SendShort(0, Msg(0x89, 36, 0));
+        Assert.Equal(0, part.Notes[36]);
+        f.Panel.Advance(33);
+        Assert.Equal((1, drawn + 1), (part.ShownNotes[36], part.ShownRevision));
+        Assert.True(f.Panel.LevelOf(part) > 0);
+
+        // For a second look as well, and then up.
+        f.Panel.Advance(33);
+        Assert.Equal(1, part.ShownNotes[36]);
+        f.Panel.Advance(33);
+        Assert.Equal((0, drawn + 2), (part.ShownNotes[36], part.ShownRevision));
+        Assert.Equal(0, f.Panel.LevelOf(part));
+    }
+
+    [Fact]
+    public void AKeyHeldIsShownAsLongAsItIsAndNoLonger()
+    {
+        EmulationFilter f = Build();
+        DisplayPart part = f.Panel.Part(0, 0);
+        f.SendShort(0, Msg(0x90, 60, 100));
+        for (int look = 0; look < 10; look++)
+        {
+            f.Panel.Advance(33);
+            Assert.Equal(1, part.ShownNotes[60]);
+        }
+        f.SendShort(0, Msg(0x80, 60, 0));
+        f.Panel.Advance(33);
+        Assert.Equal(0, part.ShownNotes[60]);
+
+        // A reset takes down what was still to be shown.
+        f.SendShort(0, Msg(0x90, 62, 100));
+        f.Panel.Reset();
+        f.Panel.Advance(33);
+        Assert.Equal(0, part.ShownNotes[62]);
+    }
+
+    [Fact]
     public void TheMasterVolumeComesOffWhatTheMeterShows()
     {
         EmulationFilter f = Build();
