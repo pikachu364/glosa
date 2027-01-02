@@ -218,6 +218,12 @@ public sealed class DisplayPart
     /// <summary>How long <see cref="Peak"/> stays where it is before it starts to fall.</summary>
     public int PeakHoldMs { get; set; }
 
+    /// <summary>The level as of the last <see cref="PanelState.Advance"/>.</summary>
+    internal int LastLevel { get; set; }
+
+    /// <summary>Which part this is, counted through all the ports.</summary>
+    internal int Number { get; init; }
+
     public void Reset()
     {
         Panpot = 0x40;
@@ -473,7 +479,16 @@ public sealed class PanelState
     /// module's own meter would show it. Squared like the rest of the chain, for the same
     /// reason: the knob is a volume control, and those are defined in decibels.
     /// </remarks>
-    public int LevelOf(DisplayPart part) => UnderMaster(part.Level);
+    public int LevelOf(DisplayPart part) => UnderMaster(part.LevelAt(part.Loudest, VolumeOf(part)));
+
+    /// <summary>The volumes set by hand, which the module has in place of the song's.</summary>
+    internal PartVolumes? Volumes { get; init; }
+
+    /// <summary>The volume the module has a part at: the one set by hand, or the song's.</summary>
+    private int VolumeOf(DisplayPart part)
+        => Volumes is { } volumes && Source(part.Number / 16, part.Number % 16) is var (port, channel)
+            ? volumes.Held(port, channel, VolumeOn(port, channel)) ?? part.VolumeInForce
+            : part.VolumeInForce;
 
     /// <summary><see cref="LevelOf"/>, were the part's volume at the top.</summary>
     public int FullLevelOf(DisplayPart part) => FullLevel(part, part.Loudest);
@@ -570,6 +585,9 @@ public sealed class PanelState
             {
                 int level = LevelOf(part);
                 int was = part.Peak;
+                // A volume set by hand moves it with no message from the song.
+                if (level != part.LastLevel) moved = true;
+                part.LastLevel = level;
 
                 if (level >= was)
                 {
@@ -623,7 +641,7 @@ public sealed class PanelState
     public PanelState(int drumChannel = 9)
     {
         _drumChannel = drumChannel;
-        _parts = [.. Enumerable.Range(0, IEventSink.PortCount).Select(_ => CreateParts())];
+        _parts = [.. Enumerable.Range(0, IEventSink.PortCount).Select(CreateParts)];
         Array.Fill(LcdText, ' ');
         Array.Fill(XgLcdText, ' ');
         Array.Fill(PatchName, ' ');
@@ -948,11 +966,11 @@ public sealed class PanelState
         }
     }
 
-    private DisplayPart[] CreateParts()
+    private DisplayPart[] CreateParts(int port)
     {
         var parts = new DisplayPart[PartStateTable.ChannelsPerPort];
         for (int i = 0; i < parts.Length; i++)
-            parts[i] = new DisplayPart { Rhythm = i == _drumChannel };
+            parts[i] = new DisplayPart { Number = port * 16 + i, Rhythm = i == _drumChannel };
         return parts;
     }
 

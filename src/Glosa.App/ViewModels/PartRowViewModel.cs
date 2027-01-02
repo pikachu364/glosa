@@ -135,8 +135,7 @@ public sealed partial class PartRowViewModel : ViewModelBase
 
     /// <summary>Moves <see cref="Needle"/> on by <paramref name="elapsedMs"/> milliseconds.</summary>
     /// <remarks>
-    /// The panel's own level is at the song's volume. The meter is beside the slider, so it
-    /// goes by the volume the part is really at.
+    /// The meter is beside the slider, so it goes by the volume shown there, at once.
     /// </remarks>
     public void MoveNeedle(int elapsedMs)
     {
